@@ -5,8 +5,9 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Depends, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy import Column, Integer, String
+from sqlalchemy import Column, Integer, String, ForeignKey
 from sqlalchemy.dialects.postgresql import TIMESTAMP
+from sqlalchemy.orm import relationship
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.exc import IntegrityError
 from passlib.context import CryptContext
@@ -47,6 +48,25 @@ class User(Base):
     created_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
+    # Relationship to devices
+    devices = relationship("Device", back_populates="owner")
+
+class Device(Base):
+    __tablename__ = "devices"
+
+    id = Column(Integer, primary_key=True, index=True)
+    device_id = Column(String, unique=True, index=True, nullable=False)  # User-provided device ID
+    device_name = Column(String, nullable=False)
+    address = Column(String, nullable=False)
+    unique_identity = Column(String, unique=True, nullable=False)  # MAC address, serial number, etc.
+    description = Column(String, nullable=False)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    # Relationship to user
+    owner = relationship("User", back_populates="devices")
+
 # Pydantic models
 class UserLogin(BaseModel):
     email: EmailStr
@@ -65,6 +85,30 @@ class UserResponse(BaseModel):
     id: int
     email: str
     created_at: datetime
+
+# Device Pydantic models
+class DeviceCreate(BaseModel):
+    device_id: str
+    device_name: str
+    address: str
+    unique_identity: str
+    description: str
+
+class DeviceResponse(BaseModel):
+    id: int
+    device_id: str
+    device_name: str
+    address: str
+    unique_identity: str
+    description: str
+    owner_id: int
+    created_at: datetime
+    updated_at: datetime
+
+class DeviceUpdate(BaseModel):
+    device_name: Optional[str] = None
+    address: Optional[str] = None
+    description: Optional[str] = None
 
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -128,6 +172,55 @@ async def create_user(db: AsyncSession, email: str, password: str):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered"
         )
+
+# Device CRUD operations
+async def create_device(db: AsyncSession, device_data: DeviceCreate, owner_id: int):
+    # Check if device_id already exists
+    from sqlalchemy import select
+    result = await db.execute(select(Device).where(Device.device_id == device_data.device_id))
+    if result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Device ID already exists"
+        )
+
+    # Check if unique_identity already exists
+    result = await db.execute(select(Device).where(Device.unique_identity == device_data.unique_identity))
+    if result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Device with this unique identity already exists"
+        )
+
+    db_device = Device(
+        device_id=device_data.device_id,
+        device_name=device_data.device_name,
+        address=device_data.address,
+        unique_identity=device_data.unique_identity,
+        description=device_data.description,
+        owner_id=owner_id
+    )
+    db.add(db_device)
+    try:
+        await db.commit()
+        await db.refresh(db_device)
+        return db_device
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to create device"
+        )
+
+async def get_user_devices(db: AsyncSession, user_id: int):
+    from sqlalchemy import select
+    result = await db.execute(select(Device).where(Device.owner_id == user_id))
+    return result.scalars().all()
+
+async def get_device_by_id(db: AsyncSession, device_id: int, user_id: int):
+    from sqlalchemy import select
+    result = await db.execute(select(Device).where(Device.id == device_id, Device.owner_id == user_id))
+    return result.scalar_one_or_none()
 
 # API Configuration
 API_HOST = os.getenv("API_HOST", "0.0.0.0")
@@ -227,4 +320,73 @@ async def get_me(current_user: User = Depends(get_current_user)):
         id=current_user.id,
         email=current_user.email,
         created_at=current_user.created_at
+    )
+
+# Device endpoints
+@app.post("/devices", response_model=DeviceResponse)
+async def add_device(
+    device_data: DeviceCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Add a new device for the authenticated user"""
+    device = await create_device(db, device_data, current_user.id)
+    return DeviceResponse(
+        id=device.id,
+        device_id=device.device_id,
+        device_name=device.device_name,
+        address=device.address,
+        unique_identity=device.unique_identity,
+        description=device.description,
+        owner_id=device.owner_id,
+        created_at=device.created_at,
+        updated_at=device.updated_at
+    )
+
+@app.get("/devices", response_model=list[DeviceResponse])
+async def get_devices(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Get all devices for the authenticated user"""
+    devices = await get_user_devices(db, current_user.id)
+    return [
+        DeviceResponse(
+            id=device.id,
+            device_id=device.device_id,
+            device_name=device.device_name,
+            address=device.address,
+            unique_identity=device.unique_identity,
+            description=device.description,
+            owner_id=device.owner_id,
+            created_at=device.created_at,
+            updated_at=device.updated_at
+        )
+        for device in devices
+    ]
+
+@app.get("/devices/{device_id}", response_model=DeviceResponse)
+async def get_device(
+    device_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Get a specific device by ID for the authenticated user"""
+    device = await get_device_by_id(db, device_id, current_user.id)
+    if not device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found"
+        )
+
+    return DeviceResponse(
+        id=device.id,
+        device_id=device.device_id,
+        device_name=device.device_name,
+        address=device.address,
+        unique_identity=device.unique_identity,
+        description=device.description,
+        owner_id=device.owner_id,
+        created_at=device.created_at,
+        updated_at=device.updated_at
     )

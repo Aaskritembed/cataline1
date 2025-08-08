@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
 import {
   Cpu,
@@ -52,7 +52,6 @@ const menuItems = [
     title: "Dashboard",
     icon: Home,
     url: "/dashboard",
-    isActive: true,
   },
   {
     title: "Devices",
@@ -88,6 +87,7 @@ const menuItems = [
 
 const Dashboard = () => {
   const navigate = useNavigate()
+  const location = useLocation()
   const [user, setUser] = useState<{ email: string } | null>(null)
 
   // Helper function to get user initials

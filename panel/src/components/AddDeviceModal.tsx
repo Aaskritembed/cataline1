@@ -15,6 +15,7 @@ import { Save, Loader2, Cpu } from 'lucide-react'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { addDevice, type DeviceFormData } from '../lib/deviceApi'
 import {
   Form,
   FormField,
@@ -60,22 +61,34 @@ const AddDeviceModal = ({ children }: AddDeviceModalProps) => {
     setError(null)
 
     try {
-      // TODO: Replace with actual API call
-      console.log('Device data to submit:', data)
-      
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      
+      // Get the access token from localStorage
+      const token = localStorage.getItem('user_access_token')
+      if (!token) {
+        throw new Error('No access token found. Please log in again.')
+      }
+
+      // Call the API to add the device
+      const newDevice = await addDevice(data, token)
+      console.log('Device added successfully:', newDevice)
+
       // Reset form and close modal on success
       form.reset()
       setOpen(false)
-      
+
       // You could add a toast notification here
       console.log('Device added successfully!')
-      
+
     } catch (err: any) {
       console.error('Error adding device:', err)
-      setError('Failed to add device. Please try again.')
+
+      // Handle specific error messages from the API
+      if (err.response?.data?.detail) {
+        setError(err.response.data.detail)
+      } else if (err.message) {
+        setError(err.message)
+      } else {
+        setError('Failed to add device. Please try again.')
+      }
     } finally {
       setIsLoading(false)
     }
