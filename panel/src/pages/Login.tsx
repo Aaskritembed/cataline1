@@ -63,7 +63,7 @@ const Login = () => {
   }
 
   return (
-    <div className="min-h-screen relative overflow-hidden bg-background"
+    <div className="min-h-screen w-full relative overflow-hidden bg-background"
     >
       {/* Animated Background */}
       {/* <div className="absolute inset-0 bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
@@ -80,11 +80,11 @@ const Login = () => {
       {/* Black Overlay */}
       {/* <div className="fixed inset-0 z-40 bg-black/30 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"></div> */}
 
-      <div className="relative z-50 w-full max-w-7xl mx-auto">
-        <div className="flex flex-col md:flex-row items-center justify-center min-h-screen md:p-8">
+      <div className="relative z-50 w-full h-full">
+        <div className="flex flex-col md:flex-row min-h-screen">
           {/* Left Side - Logo and Content */}
           <div className="md:flex-1 md:flex md:flex-col md:items-center md:justify-center pt-4 pb-2 md:p-8 text-center">
-            <div className="md:max-w-lg md:space-y-6">
+            <div className="md:space-y-6">
               <div className="flex items-center justify-center space-x-3 md:mb-8">
                 <div className="relative">
                   <div className="w-16 h-16 bg-gradient-to-r from-primary to-primary/80 rounded-2xl flex items-center justify-center shadow-lg">
@@ -96,7 +96,7 @@ const Login = () => {
                 </div>
                 <div className="text-left">
                   <h1 className="text-2xl md:text-3xl font-bold text-foreground">
-                    IoT Manager
+                    Catiline
                   </h1>
                   <p className="text-xs md:text-sm text-muted-foreground font-medium">Device Portal</p>
                 </div>
@@ -140,7 +140,7 @@ const Login = () => {
 
           {/* Right Side - Login Form */}
           <div className="md:flex-1 md:flex md:items-center md:justify-center p-6 md:p-8">
-            <div className="w-full max-w-md">
+            <div className="w-full md:max-w-lg">
               <div className="p-6 md:p-8 overflow-hidden rounded-2xl md:rounded-3xl bg-card/80 backdrop-blur-xl border border-border shadow-2xl"
               >
                 <div className="text-center mb-6 md:mb-8">
@@ -171,7 +171,7 @@ const Login = () => {
                           </FormLabel>
                           <FormControl>
                             <Input
-                              placeholder="admin@iotdevices.com"
+                              placeholder="Enter your email"
                               className="w-full pl-4 pr-4 py-3 border-0 rounded-xl focus:ring-2 focus:ring-primary/50 transition-all duration-300 bg-input text-foreground placeholder:text-muted-foreground"
                               {...field}
                             />
@@ -198,13 +198,12 @@ const Login = () => {
                                 className="w-full pl-4 pr-12 py-3 border-0 rounded-xl focus:ring-2 focus:ring-primary/50 transition-all duration-300 bg-input text-foreground placeholder:text-muted-foreground"
                                 {...field}
                               />
-                              <button
-                                type="button"
+                              <div
                                 onClick={() => setShowPassword(!showPassword)}
-                                className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                                className="absolute right-3 top-1/2 transform -translate-y-1/2 cursor-pointer text-gray-500 hover:text-gray-700 transition-colors"
                               >
                                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                              </button>
+                              </div>
                             </div>
                           </FormControl>
                           <FormMessage />
@@ -218,7 +217,7 @@ const Login = () => {
 
                     <Button
                       type="submit"
-                      className="w-full py-3 text-base bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl transition-all duration-300 hover:scale-105"
+                      className="w-full py-3 text-base bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-all duration-300 hover:scale-105"
                       size="lg"
                       disabled={isLoading}
                     >

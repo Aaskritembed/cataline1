@@ -10,7 +10,7 @@ import Dashboard from './pages/Dashboard.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <div className="dark">
+    <div className="dark w-full h-full">
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Home />} />

@@ -9,9 +9,81 @@ import {
   BarChart3,
   Bell,
   LogOut,
-  Search
+  Search,
+  Home,
+  Users,
+  Activity,
+  Database,
+  ChevronsUpDown,
+  User,
+  CreditCard,
+  Sparkles
 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from '@/components/ui/sidebar'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+
+// Menu items for the sidebar
+const menuItems = [
+  {
+    title: "Dashboard",
+    icon: Home,
+    url: "/dashboard",
+    isActive: true,
+  },
+  {
+    title: "Devices",
+    icon: Cpu,
+    url: "/devices",
+  },
+  {
+    title: "Analytics",
+    icon: BarChart3,
+    url: "/analytics",
+  },
+  {
+    title: "Users",
+    icon: Users,
+    url: "/users",
+  },
+  {
+    title: "Activity",
+    icon: Activity,
+    url: "/activity",
+  },
+  {
+    title: "Database",
+    icon: Database,
+    url: "/database",
+  },
+  {
+    title: "Settings",
+    icon: Settings,
+    url: "/settings",
+  },
+]
 
 const Dashboard = () => {
   const navigate = useNavigate()
@@ -44,55 +116,144 @@ const Dashboard = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="bg-card shadow-sm border-b border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            {/* Logo and Title */}
-            <div className="flex items-center space-x-4">
-              <div className="flex items-center space-x-2">
-                <div className="w-8 h-8 bg-gradient-to-br from-primary to-primary/80 rounded-lg flex items-center justify-center">
-                  <Cpu className="w-5 h-5 text-primary-foreground" />
+    <SidebarProvider>
+      <div className="min-h-screen flex w-full bg-background">
+        <Sidebar collapsible="icon">
+          <SidebarHeader>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton size="lg" asChild>
+                  <a href="/dashboard">
+                    <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary/80">
+                      <Cpu className="size-4 text-primary-foreground" />
+                    </div>
+                    <div className="grid flex-1 text-left text-sm leading-tight">
+                      <span className="truncate font-semibold">Catiline</span>
+                      <span className="truncate text-xs">IoT Platform</span>
+                    </div>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarHeader>
+          <SidebarContent>
+            <SidebarGroup>
+              <SidebarGroupLabel>Navigation</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {menuItems.map((item) => (
+                    <SidebarMenuItem key={item.title}>
+                      <SidebarMenuButton asChild isActive={item.isActive} tooltip={item.title}>
+                        <a href={item.url}>
+                          <item.icon className="w-4 h-4" />
+                          <span>{item.title}</span>
+                        </a>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </SidebarContent>
+          <SidebarFooter>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <SidebarMenuButton
+                      size="lg"
+                      className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                    >
+                      <Avatar className="h-8 w-8 rounded-lg">
+                        <AvatarImage src="/avatars/shadcn.jpg" alt="shadcn" />
+                        <AvatarFallback className="rounded-lg">SC</AvatarFallback>
+                      </Avatar>
+                      <div className="grid flex-1 text-left text-sm leading-tight">
+                        <span className="truncate font-semibold">shadcn</span>
+                        <span className="truncate text-xs">m@example.com</span>
+                      </div>
+                      <ChevronsUpDown className="ml-auto size-4" />
+                    </SidebarMenuButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    className="w-[--radix-dropdown-menu-trigger-width] min-w-56 rounded-lg"
+                    side="bottom"
+                    align="end"
+                    sideOffset={4}
+                  >
+                    <DropdownMenuLabel className="p-0 font-normal">
+                      <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
+                        <Avatar className="h-8 w-8 rounded-lg">
+                          <AvatarImage src="/avatars/shadcn.jpg" alt="shadcn" />
+                          <AvatarFallback className="rounded-lg">SC</AvatarFallback>
+                        </Avatar>
+                        <div className="grid flex-1 text-left text-sm leading-tight">
+                          <span className="truncate font-semibold">shadcn</span>
+                          <span className="truncate text-xs">m@example.com</span>
+                        </div>
+                      </div>
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem>
+                      <Sparkles className="mr-2 h-4 w-4" />
+                      Upgrade to Pro
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem>
+                      <User className="mr-2 h-4 w-4" />
+                      Account
+                    </DropdownMenuItem>
+                    <DropdownMenuItem>
+                      <CreditCard className="mr-2 h-4 w-4" />
+                      Billing
+                    </DropdownMenuItem>
+                    <DropdownMenuItem>
+                      <Bell className="mr-2 h-4 w-4" />
+                      Notifications
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={handleLogout}>
+                      <LogOut className="mr-2 h-4 w-4" />
+                      Log out
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarFooter>
+        </Sidebar>
+        <SidebarInset>
+          {/* Header */}
+          <header className="bg-card shadow-sm border-b border-border">
+            <div className="flex justify-between items-center h-16 px-4">
+              <div className="flex items-center space-x-4">
+                <SidebarTrigger />
+                <p className="text-xl font-semibold text-card-foreground">Dashboard</p>
+              </div>
+
+              {/* Search Bar */}
+              <div className="flex-1 max-w-lg mx-8">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+                  <Input
+                    placeholder="Search devices..."
+                    className="pl-10 bg-background border-border focus:bg-card"
+                  />
                 </div>
-                <h1 className="text-xl font-bold text-card-foreground">Catiline</h1>
               </div>
-            </div>
 
-            {/* Search Bar */}
-            <div className="flex-1 max-w-lg mx-8">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-                <Input
-                  placeholder="Search devices..."
-                  className="pl-10 bg-background border-border focus:bg-card"
-                />
-              </div>
-            </div>
-
-            {/* User Menu */}
-            <div className="flex items-center space-x-4">
-              <Button variant="ghost" size="sm">
-                <Bell className="w-4 h-4" />
-              </Button>
-              <div className="flex items-center space-x-2">
-                <span className="text-sm text-card-foreground">Welcome, {user.email}</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleLogout}
-                  className="text-red-400 hover:text-red-300 hover:bg-red-500/10"
-                >
-                  <LogOut className="w-4 h-4" />
+              {/* User Menu */}
+              <div className="flex items-center space-x-4">
+                <Button variant="ghost" size="sm">
+                  <Bell className="w-4 h-4" />
                 </Button>
+                <span className="text-sm text-card-foreground">Welcome, {user.email}</span>
               </div>
             </div>
-          </div>
-        </div>
-      </header>
+          </header>
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          {/* Main Content */}
+          <main className="flex-1 p-6">
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
@@ -145,8 +306,8 @@ const Dashboard = () => {
         </div>
 
         {/* Quick Actions */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="md:col-span-2">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
+          <div className="lg:col-span-3">
             <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
               <h3 className="text-lg font-semibold text-card-foreground mb-4">Recent Activity</h3>
               <div className="space-y-4">
@@ -175,47 +336,87 @@ const Dashboard = () => {
             </div>
           </div>
 
-          <div className="space-y-6">
-            <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
+          <div className="lg:col-span-1">
+            <div className="bg-card rounded-xl shadow-sm p-4 border border-border">
               <h3 className="text-lg font-semibold text-card-foreground mb-4">Quick Actions</h3>
-              <div className="space-y-3">
-                <Button className="w-full justify-start" variant="outline">
-                  <Cpu className="w-4 h-4 mr-2" />
-                  Add New Device
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3">
+                <Button className="w-full justify-start h-auto py-3 px-4" variant="outline">
+                  <Cpu className="w-4 h-4 mr-2 flex-shrink-0" />
+                  <span className="text-sm truncate">Add New Device</span>
                 </Button>
-                <Button className="w-full justify-start" variant="outline">
-                  <BarChart3 className="w-4 h-4 mr-2" />
-                  View Analytics
+                <Button className="w-full justify-start h-auto py-3 px-4" variant="outline">
+                  <BarChart3 className="w-4 h-4 mr-2 flex-shrink-0" />
+                  <span className="text-sm truncate">View Analytics</span>
                 </Button>
-                <Button className="w-full justify-start" variant="outline">
-                  <Settings className="w-4 h-4 mr-2" />
-                  System Settings
+                <Button className="w-full justify-start h-auto py-3 px-4" variant="outline">
+                  <Settings className="w-4 h-4 mr-2 flex-shrink-0" />
+                  <span className="text-sm truncate">System Settings</span>
                 </Button>
-              </div>
-            </div>
-
-            {/* Additional card to make the sidebar more visible */}
-            <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
-              <h3 className="text-lg font-semibold text-card-foreground mb-4">System Status</h3>
-              <div className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">CPU Usage</span>
-                  <span className="text-sm font-medium text-card-foreground">45%</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Memory</span>
-                  <span className="text-sm font-medium text-card-foreground">2.1GB</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">Storage</span>
-                  <span className="text-sm font-medium text-card-foreground">78%</span>
-                </div>
               </div>
             </div>
           </div>
         </div>
-      </main>
-    </div>
+
+        {/* System Status */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+          <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
+            <h3 className="text-lg font-semibold text-card-foreground mb-4">System Status</h3>
+            <div className="space-y-3">
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">CPU Usage</span>
+                <span className="text-sm font-medium text-card-foreground">45%</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">Memory</span>
+                <span className="text-sm font-medium text-card-foreground">2.1GB</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">Storage</span>
+                <span className="text-sm font-medium text-card-foreground">78%</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
+            <h3 className="text-lg font-semibold text-card-foreground mb-4">Network Status</h3>
+            <div className="space-y-3">
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">Connected Devices</span>
+                <span className="text-sm font-medium text-card-foreground">24</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">Data Transfer</span>
+                <span className="text-sm font-medium text-card-foreground">1.2MB/s</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">Uptime</span>
+                <span className="text-sm font-medium text-card-foreground">99.9%</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
+            <h3 className="text-lg font-semibold text-card-foreground mb-4">Security</h3>
+            <div className="space-y-3">
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">Threats Blocked</span>
+                <span className="text-sm font-medium text-card-foreground">0</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">Last Scan</span>
+                <span className="text-sm font-medium text-card-foreground">2h ago</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm text-muted-foreground">Status</span>
+                <span className="text-sm font-medium text-green-500">Secure</span>
+              </div>
+            </div>
+          </div>
+        </div>
+          </main>
+        </SidebarInset>
+      </div>
+    </SidebarProvider>
   )
 }
 
