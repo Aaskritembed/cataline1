@@ -44,6 +44,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import AddDeviceModal from '@/components/AddDeviceModal'
 
 // Menu items for the sidebar
 const menuItems = [
@@ -89,6 +90,18 @@ const Dashboard = () => {
   const navigate = useNavigate()
   const [user, setUser] = useState<{ email: string } | null>(null)
 
+  // Helper function to get user initials
+  const getUserInitials = (email: string) => {
+    const name = email.split('@')[0]
+    return name.slice(0, 2).toUpperCase()
+  }
+
+  // Helper function to get display name from email
+  const getDisplayName = (email: string) => {
+    const name = email.split('@')[0]
+    return name.charAt(0).toUpperCase() + name.slice(1)
+  }
+
   useEffect(() => {
     // Check if user is authenticated
     const token = localStorage.getItem('user_access_token')
@@ -97,8 +110,32 @@ const Dashboard = () => {
       return
     }
 
-    // You could decode the token to get user info, for now we'll use a placeholder
-    setUser({ email: 'admin@iotdevices.com' })
+    // Fetch current user data from API
+    const fetchUserData = async () => {
+      try {
+        const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/auth/me`, {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        })
+
+        if (response.ok) {
+          const userData = await response.json()
+          setUser({ email: userData.email })
+        } else {
+          // Token might be invalid, redirect to login
+          localStorage.removeItem('user_access_token')
+          localStorage.removeItem('user_refresh_token')
+          navigate('/login')
+        }
+      } catch (error) {
+        console.error('Failed to fetch user data:', error)
+        // Fallback to placeholder if API call fails
+        setUser({ email: 'admin@iotdevices.com' })
+      }
+    }
+
+    fetchUserData()
   }, [navigate])
 
   const handleLogout = () => {
@@ -165,12 +202,12 @@ const Dashboard = () => {
                       className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                     >
                       <Avatar className="h-8 w-8 rounded-lg">
-                        <AvatarImage src="/avatars/shadcn.jpg" alt="shadcn" />
-                        <AvatarFallback className="rounded-lg">SC</AvatarFallback>
+                        <AvatarImage src="/avatars/user.jpg" alt={getDisplayName(user.email)} />
+                        <AvatarFallback className="rounded-lg">{getUserInitials(user.email)}</AvatarFallback>
                       </Avatar>
                       <div className="grid flex-1 text-left text-sm leading-tight">
-                        <span className="truncate font-semibold">shadcn</span>
-                        <span className="truncate text-xs">m@example.com</span>
+                        <span className="truncate font-semibold">{getDisplayName(user.email)}</span>
+                        <span className="truncate text-xs">{user.email}</span>
                       </div>
                       <ChevronsUpDown className="ml-auto size-4" />
                     </SidebarMenuButton>
@@ -184,12 +221,12 @@ const Dashboard = () => {
                     <DropdownMenuLabel className="p-0 font-normal">
                       <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                         <Avatar className="h-8 w-8 rounded-lg">
-                          <AvatarImage src="/avatars/shadcn.jpg" alt="shadcn" />
-                          <AvatarFallback className="rounded-lg">SC</AvatarFallback>
+                          <AvatarImage src="/avatars/user.jpg" alt={getDisplayName(user.email)} />
+                          <AvatarFallback className="rounded-lg">{getUserInitials(user.email)}</AvatarFallback>
                         </Avatar>
                         <div className="grid flex-1 text-left text-sm leading-tight">
-                          <span className="truncate font-semibold">shadcn</span>
-                          <span className="truncate text-xs">m@example.com</span>
+                          <span className="truncate font-semibold">{getDisplayName(user.email)}</span>
+                          <span className="truncate text-xs">{user.email}</span>
                         </div>
                       </div>
                     </DropdownMenuLabel>
@@ -340,10 +377,12 @@ const Dashboard = () => {
             <div className="bg-card rounded-xl shadow-sm p-4 border border-border">
               <h3 className="text-lg font-semibold text-card-foreground mb-4">Quick Actions</h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3">
-                <Button className="w-full justify-start h-auto py-3 px-4" variant="outline">
-                  <Cpu className="w-4 h-4 mr-2 flex-shrink-0" />
-                  <span className="text-sm truncate">Add New Device</span>
-                </Button>
+                <AddDeviceModal>
+                  <Button className="w-full justify-start h-auto py-3 px-4" variant="outline">
+                    <Cpu className="w-4 h-4 mr-2 flex-shrink-0" />
+                    <span className="text-sm truncate">Add New Device</span>
+                  </Button>
+                </AddDeviceModal>
                 <Button className="w-full justify-start h-auto py-3 px-4" variant="outline">
                   <BarChart3 className="w-4 h-4 mr-2 flex-shrink-0" />
                   <span className="text-sm truncate">View Analytics</span>
