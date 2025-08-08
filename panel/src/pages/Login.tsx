@@ -3,7 +3,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 // import { Label } from '@/components/ui/label'
 import { useNavigate } from 'react-router'
-import { Heart, Stethoscope, Shield, User, Lock, Eye, EyeOff, Mic } from 'lucide-react'
+import { Cpu, Wifi, Shield, User, Lock, Eye, EyeOff, Activity } from 'lucide-react'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -49,7 +49,7 @@ const Login = () => {
       localStorage.setItem('user_refresh_token', refresh_token)
 
       form.reset()
-      navigate('/')
+      navigate('/dashboard')
     } catch (err: any) {
       console.log('Login error:', err);
       if (err.response?.status === 400) {
@@ -92,17 +92,17 @@ const Login = () => {
               <div className="flex items-center justify-center space-x-3 md:mb-8">
                 <div className="relative">
                   <div className="w-16 h-16 bg-gradient-to-r from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center shadow-lg">
-                    <Heart className="w-8 h-8 text-white" />
+                    <Cpu className="w-8 h-8 text-white" />
                   </div>
                   <div className="absolute -top-1 -right-1 w-6 h-6 bg-green-500 rounded-full flex items-center justify-center">
-                    <Stethoscope className="w-3 h-3 text-white" />
+                    <Wifi className="w-3 h-3 text-white" />
                   </div>
                 </div>
                 <div className="text-left">
                   <h1 className="text-2xl md:text-3xl font-bold animate-text-gradient">
-                    Care Assist
+                    IoT Manager
                   </h1>
-                  <p className="text-xs md:text-sm text-gray-600 font-medium">Nurse Portal</p>
+                  <p className="text-xs md:text-sm text-gray-600 font-medium">Device Portal</p>
                 </div>
               </div>
 
@@ -110,10 +110,10 @@ const Login = () => {
               <div className="hidden md:block space-y-4">
                 <h2 className="text-3xl font-bold text-[#2C3E50] leading-tight">
                   Welcome Back,{' '}
-                  <span className="animate-text-gradient">Nurse</span>
+                  <span className="animate-text-gradient">Admin</span>
                 </h2>
                 <p className="text-lg text-[#5F6F81] leading-relaxed">
-                  Access your AI-powered patient care assistant with voice-to-text technology.
+                  Access your IoT device management platform with real-time monitoring and control.
                 </p>
               </div>
 
@@ -121,11 +121,11 @@ const Login = () => {
               <div className="hidden md:grid grid-cols-1 gap-4 mt-6">
                 <div className="flex items-center space-x-3 p-4 bg-white/50 backdrop-blur-sm rounded-xl border border-white/20">
                   <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                    <Mic className="w-5 h-5 text-blue-600" />
+                    <Activity className="w-5 h-5 text-blue-600" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-gray-900">Voice-to-Text</h3>
-                    <p className="text-sm text-[#6C7A89]">Speak naturally to record patient notes</p>
+                    <h3 className="font-semibold text-gray-900">Real-time Monitoring</h3>
+                    <p className="text-sm text-[#6C7A89]">Monitor device status and performance in real-time</p>
                   </div>
                 </div>
 
@@ -134,8 +134,8 @@ const Login = () => {
                     <Shield className="w-5 h-5 text-green-600" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-gray-900">Secure & HIPAA Compliant</h3>
-                    <p className="text-sm text-[#6C7A89]">Your patient data is protected</p>
+                    <h3 className="font-semibold text-gray-900">Secure & Encrypted</h3>
+                    <p className="text-sm text-[#6C7A89]">Your IoT device data is protected with enterprise-grade security</p>
                   </div>
                 </div>
               </div>
@@ -160,13 +160,13 @@ const Login = () => {
                     Welcome Back
                   </h2>
                   <p className="md:hidden text-[#6C7A89] text-sm">
-                    Sign in to access your patient care assistant
+                    Sign in to access your IoT device management platform
                   </p>
                   <h3 className="hidden md:block text-2xl font-bold text-[#2C3E50] mb-2">
                     Sign In to Your Dashboard
                   </h3>
                   <p className="hidden md:block text-[#6C7A89]">
-                    Access your patient care assistant
+                    Access your IoT device management platform
                   </p>
                 </div>
 
@@ -183,7 +183,7 @@ const Login = () => {
                           </FormLabel>
                           <FormControl>
                             <Input
-                              placeholder="nurse@hospital.com"
+                              placeholder="admin@iotdevices.com"
                               className="w-full pl-4 pr-4 py-3 border-0 rounded-xl focus:ring-2 focus:ring-[#62A7AE]/50 transition-all duration-300 bg-white/95 text-[#2C3E50] placeholder:text-[#B0BEC5]"
                               {...field}
                             />
@@ -242,7 +242,7 @@ const Login = () => {
                       ) : (
                         <div className="flex items-center space-x-2">
                           <span>Access Dashboard</span>
-                          <Stethoscope className="w-5 h-5" />
+                          <Cpu className="w-5 h-5" />
                         </div>
                       )}
                     </Button>
