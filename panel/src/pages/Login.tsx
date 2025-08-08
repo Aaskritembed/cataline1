@@ -63,11 +63,7 @@ const Login = () => {
   }
 
   return (
-    <div className="min-h-screen relative overflow-hidden"
-      style={{
-        background:
-          "linear-gradient(180deg, #D7EBEC 0%, #E5EDF4 50%, #D7EBEC 100%)",
-      }}
+    <div className="min-h-screen relative overflow-hidden bg-background"
     >
       {/* Animated Background */}
       {/* <div className="absolute inset-0 bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
@@ -91,51 +87,51 @@ const Login = () => {
             <div className="md:max-w-lg md:space-y-6">
               <div className="flex items-center justify-center space-x-3 md:mb-8">
                 <div className="relative">
-                  <div className="w-16 h-16 bg-gradient-to-r from-blue-500 to-purple-600 rounded-2xl flex items-center justify-center shadow-lg">
-                    <Cpu className="w-8 h-8 text-white" />
+                  <div className="w-16 h-16 bg-gradient-to-r from-primary to-primary/80 rounded-2xl flex items-center justify-center shadow-lg">
+                    <Cpu className="w-8 h-8 text-primary-foreground" />
                   </div>
                   <div className="absolute -top-1 -right-1 w-6 h-6 bg-green-500 rounded-full flex items-center justify-center">
                     <Wifi className="w-3 h-3 text-white" />
                   </div>
                 </div>
                 <div className="text-left">
-                  <h1 className="text-2xl md:text-3xl font-bold animate-text-gradient">
+                  <h1 className="text-2xl md:text-3xl font-bold text-foreground">
                     IoT Manager
                   </h1>
-                  <p className="text-xs md:text-sm text-gray-600 font-medium">Device Portal</p>
+                  <p className="text-xs md:text-sm text-muted-foreground font-medium">Device Portal</p>
                 </div>
               </div>
 
               {/* Welcome Message */}
               <div className="hidden md:block space-y-4">
-                <h2 className="text-3xl font-bold text-[#2C3E50] leading-tight">
+                <h2 className="text-3xl font-bold text-foreground leading-tight">
                   Welcome Back,{' '}
-                  <span className="animate-text-gradient">Admin</span>
+                  <span className="text-primary">Admin</span>
                 </h2>
-                <p className="text-lg text-[#5F6F81] leading-relaxed">
+                <p className="text-lg text-muted-foreground leading-relaxed">
                   Access your IoT device management platform with real-time monitoring and control.
                 </p>
               </div>
 
               {/* Features */}
               <div className="hidden md:grid grid-cols-1 gap-4 mt-6">
-                <div className="flex items-center space-x-3 p-4 bg-white/50 backdrop-blur-sm rounded-xl border border-white/20">
-                  <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                    <Activity className="w-5 h-5 text-blue-600" />
+                <div className="flex items-center space-x-3 p-4 bg-card/50 backdrop-blur-sm rounded-xl border border-border">
+                  <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
+                    <Activity className="w-5 h-5 text-primary" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-gray-900">Real-time Monitoring</h3>
-                    <p className="text-sm text-[#6C7A89]">Monitor device status and performance in real-time</p>
+                    <h3 className="font-semibold text-card-foreground">Real-time Monitoring</h3>
+                    <p className="text-sm text-muted-foreground">Monitor device status and performance in real-time</p>
                   </div>
                 </div>
 
-                <div className="flex items-center space-x-3 p-4 bg-white/50 backdrop-blur-sm rounded-xl border border-white/20">
-                  <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
-                    <Shield className="w-5 h-5 text-green-600" />
+                <div className="flex items-center space-x-3 p-4 bg-card/50 backdrop-blur-sm rounded-xl border border-border">
+                  <div className="w-10 h-10 bg-green-500/10 rounded-lg flex items-center justify-center">
+                    <Shield className="w-5 h-5 text-green-500" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-gray-900">Secure & Encrypted</h3>
-                    <p className="text-sm text-[#6C7A89]">Your IoT device data is protected with enterprise-grade security</p>
+                    <h3 className="font-semibold text-card-foreground">Secure & Encrypted</h3>
+                    <p className="text-sm text-muted-foreground">Your IoT device data is protected with enterprise-grade security</p>
                   </div>
                 </div>
               </div>
@@ -145,27 +141,19 @@ const Login = () => {
           {/* Right Side - Login Form */}
           <div className="md:flex-1 md:flex md:items-center md:justify-center p-6 md:p-8">
             <div className="w-full max-w-md">
-              <div
-                className="p-6 md:p-8 overflow-hidden rounded-2xl md:rounded-3xl"
-                style={{
-                  background: "rgba(255, 255, 255, 0.12)",
-                  backdropFilter: "blur(20px)",
-                  WebkitBackdropFilter: "blur(20px)",
-                  border: "1px solid rgba(255, 255, 255, 0.25)",
-                  boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.4), 0 0 100px rgba(98, 167, 174, 0.3)",
-                }}
+              <div className="p-6 md:p-8 overflow-hidden rounded-2xl md:rounded-3xl bg-card/80 backdrop-blur-xl border border-border shadow-2xl"
               >
                 <div className="text-center mb-6 md:mb-8">
-                  <h2 className="md:hidden text-xl font-bold text-[#2C3E50] mb-2">
+                  <h2 className="md:hidden text-xl font-bold text-card-foreground mb-2">
                     Welcome Back
                   </h2>
-                  <p className="md:hidden text-[#6C7A89] text-sm">
+                  <p className="md:hidden text-muted-foreground text-sm">
                     Sign in to access your IoT device management platform
                   </p>
-                  <h3 className="hidden md:block text-2xl font-bold text-[#2C3E50] mb-2">
+                  <h3 className="hidden md:block text-2xl font-bold text-card-foreground mb-2">
                     Sign In to Your Dashboard
                   </h3>
-                  <p className="hidden md:block text-[#6C7A89]">
+                  <p className="hidden md:block text-muted-foreground">
                     Access your IoT device management platform
                   </p>
                 </div>
@@ -177,14 +165,14 @@ const Login = () => {
                       name="email"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-sm font-medium text-[#2C3E50] flex items-center space-x-2">
+                          <FormLabel className="text-sm font-medium text-card-foreground flex items-center space-x-2">
                             <User className="w-4 h-4" />
                             <span>Email Address</span>
                           </FormLabel>
                           <FormControl>
                             <Input
                               placeholder="admin@iotdevices.com"
-                              className="w-full pl-4 pr-4 py-3 border-0 rounded-xl focus:ring-2 focus:ring-[#62A7AE]/50 transition-all duration-300 bg-white/95 text-[#2C3E50] placeholder:text-[#B0BEC5]"
+                              className="w-full pl-4 pr-4 py-3 border-0 rounded-xl focus:ring-2 focus:ring-primary/50 transition-all duration-300 bg-input text-foreground placeholder:text-muted-foreground"
                               {...field}
                             />
                           </FormControl>
@@ -198,7 +186,7 @@ const Login = () => {
                       name="password"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-sm font-medium text-[#2C3E50] flex items-center space-x-2">
+                          <FormLabel className="text-sm font-medium text-card-foreground flex items-center space-x-2">
                             <Lock className="w-4 h-4" />
                             <span>Password</span>
                           </FormLabel>
@@ -207,13 +195,13 @@ const Login = () => {
                               <Input
                                 type={showPassword ? 'text' : 'password'}
                                 placeholder="Enter your password"
-                                className="w-full pl-4 pr-12 py-3 border-0 rounded-xl focus:ring-2 focus:ring-[#62A7AE]/50 transition-all duration-300 bg-white/95 text-gray-800"
+                                className="w-full pl-4 pr-12 py-3 border-0 rounded-xl focus:ring-2 focus:ring-primary/50 transition-all duration-300 bg-input text-foreground placeholder:text-muted-foreground"
                                 {...field}
                               />
                               <button
                                 type="button"
                                 onClick={() => setShowPassword(!showPassword)}
-                                className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                                className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                               >
                                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                               </button>
@@ -230,13 +218,13 @@ const Login = () => {
 
                     <Button
                       type="submit"
-                      className="w-full py-3 text-base bg-[#62A7AE] hover:bg-[#4a8a92] text-white font-semibold rounded-xl transition-all duration-300 hover:scale-105"
+                      className="w-full py-3 text-base bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl transition-all duration-300 hover:scale-105"
                       size="lg"
                       disabled={isLoading}
                     >
                       {isLoading ? (
                         <div className="flex items-center space-x-2">
-                          <div className="w-5 h-5 border-2 border-black/30 border-t-black rounded-full animate-spin"></div>
+                          <div className="w-5 h-5 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin"></div>
                           <span>Signing In...</span>
                         </div>
                       ) : (
