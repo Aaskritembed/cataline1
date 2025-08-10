@@ -390,3 +390,74 @@ async def get_device(
         created_at=device.created_at,
         updated_at=device.updated_at
     )
+
+@app.put("/devices/{device_id}", response_model=DeviceResponse)
+async def update_device(
+    device_id: int,
+    device_update: DeviceUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Update a device for the authenticated user"""
+    device = await get_device_by_id(db, device_id, current_user.id)
+    if not device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found"
+        )
+
+    # Update only provided fields
+    if device_update.device_name is not None:
+        device.device_name = device_update.device_name
+    if device_update.address is not None:
+        device.address = device_update.address
+    if device_update.description is not None:
+        device.description = device_update.description
+
+    device.updated_at = datetime.now(timezone.utc)
+
+    try:
+        await db.commit()
+        await db.refresh(device)
+        return DeviceResponse(
+            id=device.id,
+            device_id=device.device_id,
+            device_name=device.device_name,
+            address=device.address,
+            unique_identity=device.unique_identity,
+            description=device.description,
+            owner_id=device.owner_id,
+            created_at=device.created_at,
+            updated_at=device.updated_at
+        )
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to update device"
+        )
+
+@app.delete("/devices/{device_id}")
+async def delete_device(
+    device_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Delete a device for the authenticated user"""
+    device = await get_device_by_id(db, device_id, current_user.id)
+    if not device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found"
+        )
+
+    try:
+        await db.delete(device)
+        await db.commit()
+        return {"message": "Device deleted successfully"}
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to delete device"
+        )

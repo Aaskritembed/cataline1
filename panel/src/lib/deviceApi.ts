@@ -75,3 +75,42 @@ export const getDeviceById = async (deviceId: number, token: string): Promise<De
         throw error;
     }
 }
+
+export interface DeviceUpdateData {
+    device_name?: string
+    address?: string
+    description?: string
+}
+
+export const updateDevice = async (deviceId: number, updateData: DeviceUpdateData, token: string): Promise<Device> => {
+    try {
+        const response = await axios.put(
+            `${import.meta.env.VITE_API_BASE_URL}/devices/${deviceId}`,
+            updateData,
+            {
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                },
+            }
+        );
+        return response.data;
+    } catch (error) {
+        throw error;
+    }
+}
+
+export const deleteDevice = async (deviceId: number, token: string): Promise<void> => {
+    try {
+        await axios.delete(
+            `${import.meta.env.VITE_API_BASE_URL}/devices/${deviceId}`,
+            {
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                },
+            }
+        );
+    } catch (error) {
+        throw error;
+    }
+}

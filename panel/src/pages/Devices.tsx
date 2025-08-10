@@ -54,6 +54,8 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import AddDeviceModal from '@/components/AddDeviceModal'
+import EditDeviceModal from '@/components/EditDeviceModal'
+import DeleteDeviceModal from '@/components/DeleteDeviceModal'
 import { getDevices, type Device } from '@/lib/deviceApi'
 
 // Menu items for the sidebar
@@ -104,9 +106,24 @@ interface UserInfo {
 
 const Devices = () => {
   const navigate = useNavigate()
-  const [user, setUser] = useState<UserInfo | null>(null)
+
+  // Initialize user immediately - no loading state needed for this
+  const initializeUser = () => {
+    const token = localStorage.getItem('user_access_token')
+    if (!token) {
+      navigate('/login')
+      return null
+    }
+    return {
+      id: 1,
+      email: "admin@iotdevices.com",
+      created_at: new Date().toISOString()
+    }
+  }
+
+  const [user] = useState<UserInfo | null>(initializeUser)
   const [devices, setDevices] = useState<Device[]>([])
-  const [loading, setLoading] = useState(true)
+  const [devicesLoading, setDevicesLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
 
@@ -126,9 +143,10 @@ const Devices = () => {
     navigate('/login')
   }
 
-  // Fetch user info and devices
-  useEffect(() => {
-    const fetchData = async () => {
+  const retryFetchDevices = () => {
+    setError(null)
+    // Trigger re-fetch by updating a dependency or calling the fetch function directly
+    const fetchDevices = async () => {
       try {
         const token = localStorage.getItem('user_access_token')
         if (!token) {
@@ -136,19 +154,61 @@ const Devices = () => {
           return
         }
 
-        // Fetch user info (you might want to create a separate API call for this)
-        // For now, we'll use a mock user based on token
-        setUser({
-          id: 1,
-          email: "admin@iotdevices.com", // This should come from an API call
-          created_at: new Date().toISOString()
-        })
-
-        // Fetch devices
+        setDevicesLoading(true)
         const userDevices = await getDevices(token)
         setDevices(userDevices)
+        setError(null)
       } catch (err: any) {
-        console.error('Error fetching data:', err)
+        console.error('Error fetching devices:', err)
+        if (err.response?.status === 401) {
+          localStorage.removeItem('user_access_token')
+          localStorage.removeItem('user_refresh_token')
+          navigate('/login')
+        } else {
+          setError('Failed to load devices. Please try again.')
+        }
+      } finally {
+        setDevicesLoading(false)
+      }
+    }
+
+    fetchDevices()
+  }
+
+  const handleDeviceUpdated = (updatedDevice: Device) => {
+    setDevices(prevDevices =>
+      prevDevices.map(device =>
+        device.id === updatedDevice.id ? updatedDevice : device
+      )
+    )
+  }
+
+  const handleDeviceDeleted = (deviceId: number) => {
+    setDevices(prevDevices =>
+      prevDevices.filter(device => device.id !== deviceId)
+    )
+  }
+
+  const handleDeviceAdded = (newDevice: Device) => {
+    setDevices(prevDevices => [...prevDevices, newDevice])
+  }
+
+  // Fetch devices immediately on component mount
+  useEffect(() => {
+    const fetchDevices = async () => {
+      try {
+        const token = localStorage.getItem('user_access_token')
+        if (!token) {
+          navigate('/login')
+          return
+        }
+
+        setDevicesLoading(true)
+        const userDevices = await getDevices(token)
+        setDevices(userDevices)
+        setError(null)
+      } catch (err: any) {
+        console.error('Error fetching devices:', err)
         if (err.response?.status === 401) {
           // Token expired or invalid
           localStorage.removeItem('user_access_token')
@@ -158,12 +218,15 @@ const Devices = () => {
           setError('Failed to load devices. Please try again.')
         }
       } finally {
-        setLoading(false)
+        setDevicesLoading(false)
       }
     }
 
-    fetchData()
-  }, [navigate])
+    // Fetch devices immediately if we have a user (which we should)
+    if (user) {
+      fetchDevices()
+    }
+  }, [navigate, user])
 
   // Filter devices based on search term
   const filteredDevices = devices.filter(device =>
@@ -183,15 +246,9 @@ const Devices = () => {
     })
   }
 
+  // If no user, navigation to login already happened in initializeUser
   if (!user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary mx-auto"></div>
-          <p className="mt-4 text-muted-foreground">Loading...</p>
-        </div>
-      </div>
-    )
+    return null // This should rarely happen since we redirect immediately
   }
 
   return (
@@ -308,7 +365,7 @@ const Devices = () => {
               <div className="flex items-center gap-4">
                 <SidebarTrigger />
                 <div>
-                  <h1 className="text-xl font-semibold text-card-foreground">Devices</h1>
+                  <p className="text-xl font-semibold text-card-foreground">Devices</p>
                   <p className="text-sm text-muted-foreground">Manage your IoT devices</p>
                 </div>
               </div>
@@ -322,8 +379,14 @@ const Devices = () => {
                     className="pl-10 w-64"
                   />
                 </div>
-                <AddDeviceModal>
-                  <Button>
+                {devicesLoading && (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <div className="w-4 h-4 border-2 border-muted border-t-primary rounded-full animate-spin"></div>
+                    <span>Loading devices...</span>
+                  </div>
+                )}
+                <AddDeviceModal onDeviceAdded={handleDeviceAdded}>
+                  <Button className="text-white">
                     <Plus className="w-4 h-4 mr-2" />
                     Add Device
                   </Button>
@@ -334,14 +397,7 @@ const Devices = () => {
 
           {/* Main Content */}
           <main className="flex-1 p-6">
-            {loading ? (
-              <div className="flex items-center justify-center h-64">
-                <div className="text-center">
-                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-                  <p className="mt-4 text-muted-foreground">Loading devices...</p>
-                </div>
-              </div>
-            ) : error ? (
+            {error ? (
               <div className="flex items-center justify-center h-64">
                 <div className="text-center">
                   <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -349,12 +405,12 @@ const Devices = () => {
                   </div>
                   <h3 className="text-lg font-semibold text-card-foreground mb-2">Error Loading Devices</h3>
                   <p className="text-muted-foreground mb-4">{error}</p>
-                  <Button onClick={() => window.location.reload()}>
+                  <Button onClick={retryFetchDevices}>
                     Try Again
                   </Button>
                 </div>
               </div>
-            ) : filteredDevices.length === 0 ? (
+            ) : filteredDevices.length === 0 && !devicesLoading ? (
               <div className="flex items-center justify-center h-64">
                 <div className="text-center">
                   <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
@@ -370,7 +426,7 @@ const Devices = () => {
                     }
                   </p>
                   {devices.length === 0 && (
-                    <AddDeviceModal>
+                    <AddDeviceModal onDeviceAdded={handleDeviceAdded}>
                       <Button>
                         <Plus className="w-4 h-4 mr-2" />
                         Add Your First Device
@@ -389,10 +445,19 @@ const Devices = () => {
                       <Cpu className="h-4 w-4 text-muted-foreground" />
                     </CardHeader>
                     <CardContent>
-                      <div className="text-2xl font-bold">{devices.length}</div>
-                      <p className="text-xs text-muted-foreground">
-                        {filteredDevices.length !== devices.length && `${filteredDevices.length} shown`}
-                      </p>
+                      {devicesLoading ? (
+                        <div className="space-y-2">
+                          <div className="h-8 bg-muted rounded w-16 animate-pulse"></div>
+                          <div className="h-3 bg-muted rounded w-20 animate-pulse"></div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="text-2xl font-bold">{devices.length}</div>
+                          <p className="text-xs text-muted-foreground">
+                            {filteredDevices.length !== devices.length && `${filteredDevices.length} shown`}
+                          </p>
+                        </>
+                      )}
                     </CardContent>
                   </Card>
                   <Card>
@@ -401,10 +466,19 @@ const Devices = () => {
                       <Wifi className="h-4 w-4 text-muted-foreground" />
                     </CardHeader>
                     <CardContent>
-                      <div className="text-2xl font-bold">{Math.floor(devices.length * 0.8)}</div>
-                      <p className="text-xs text-muted-foreground">
-                        {Math.round((Math.floor(devices.length * 0.8) / devices.length) * 100) || 0}% uptime
-                      </p>
+                      {devicesLoading ? (
+                        <div className="space-y-2">
+                          <div className="h-8 bg-muted rounded w-16 animate-pulse"></div>
+                          <div className="h-3 bg-muted rounded w-20 animate-pulse"></div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="text-2xl font-bold">{Math.floor(devices.length * 0.8)}</div>
+                          <p className="text-xs text-muted-foreground">
+                            {Math.round((Math.floor(devices.length * 0.8) / devices.length) * 100) || 0}% uptime
+                          </p>
+                        </>
+                      )}
                     </CardContent>
                   </Card>
                   <Card>
@@ -413,17 +487,57 @@ const Devices = () => {
                       <Activity className="h-4 w-4 text-muted-foreground" />
                     </CardHeader>
                     <CardContent>
-                      <div className="text-2xl font-bold">{devices.length > 0 ? Math.floor(Math.random() * 50) + 10 : 0}</div>
-                      <p className="text-xs text-muted-foreground">
-                        Events in last 24h
-                      </p>
+                      {devicesLoading ? (
+                        <div className="space-y-2">
+                          <div className="h-8 bg-muted rounded w-16 animate-pulse"></div>
+                          <div className="h-3 bg-muted rounded w-20 animate-pulse"></div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="text-2xl font-bold">{devices.length > 0 ? Math.floor(Math.random() * 50) + 10 : 0}</div>
+                          <p className="text-xs text-muted-foreground">
+                            Events in last 24h
+                          </p>
+                        </>
+                      )}
                     </CardContent>
                   </Card>
                 </div>
 
                 {/* Devices Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {filteredDevices.map((device) => (
+                  {devicesLoading && devices.length === 0 ? (
+                    // Show skeleton cards when loading and no devices yet
+                    [...Array(6)].map((_, i) => (
+                      <Card key={i} className="animate-pulse">
+                        <CardHeader className="pb-3">
+                          <div className="flex items-start justify-between">
+                            <div className="space-y-2 flex-1">
+                              <div className="h-5 bg-muted rounded w-32"></div>
+                              <div className="h-4 bg-muted rounded w-24"></div>
+                            </div>
+                            <div className="h-8 w-8 bg-muted rounded"></div>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                          <div className="space-y-2">
+                            <div className="h-4 bg-muted rounded w-full"></div>
+                            <div className="h-4 bg-muted rounded w-full"></div>
+                            <div className="h-4 bg-muted rounded w-3/4"></div>
+                          </div>
+                          <div className="space-y-2">
+                            <div className="h-3 bg-muted rounded w-20"></div>
+                            <div className="h-4 bg-muted rounded w-full"></div>
+                          </div>
+                          <div className="flex items-center justify-between pt-2">
+                            <div className="h-6 bg-muted rounded w-16"></div>
+                            <div className="h-8 bg-muted rounded w-20"></div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))
+                  ) : (
+                    filteredDevices.map((device) => (
                     <Card key={device.id} className="hover:shadow-md transition-shadow">
                       <CardHeader className="pb-3">
                         <div className="flex items-start justify-between">
@@ -441,14 +555,27 @@ const Devices = () => {
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem>
-                                <Edit className="w-4 h-4 mr-2" />
-                                Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuItem className="text-red-600">
-                                <Trash2 className="w-4 h-4 mr-2" />
-                                Delete
-                              </DropdownMenuItem>
+                              <EditDeviceModal
+                                device={device}
+                                onDeviceUpdated={handleDeviceUpdated}
+                              >
+                                <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                                  <Edit className="w-4 h-4 mr-2" />
+                                  Edit
+                                </DropdownMenuItem>
+                              </EditDeviceModal>
+                              <DeleteDeviceModal
+                                device={device}
+                                onDeviceDeleted={handleDeviceDeleted}
+                              >
+                                <DropdownMenuItem
+                                  className="text-red-600"
+                                  onSelect={(e) => e.preventDefault()}
+                                >
+                                  <Trash2 className="w-4 h-4 mr-2" />
+                                  Delete
+                                </DropdownMenuItem>
+                              </DeleteDeviceModal>
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </div>
@@ -487,7 +614,8 @@ const Devices = () => {
                         </div>
                       </CardContent>
                     </Card>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
             )}

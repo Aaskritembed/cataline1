@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { useNavigate, useLocation } from 'react-router'
+import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import {
   Cpu,
@@ -52,43 +52,60 @@ const menuItems = [
     title: "Dashboard",
     icon: Home,
     url: "/dashboard",
+    isActive: true,
   },
   {
     title: "Devices",
     icon: Cpu,
     url: "/devices",
+    isActive: false,
   },
   {
     title: "Analytics",
     icon: BarChart3,
     url: "/analytics",
+    isActive: false,
   },
   {
     title: "Users",
     icon: Users,
     url: "/users",
+    isActive: false,
   },
   {
     title: "Activity",
     icon: Activity,
     url: "/activity",
+    isActive: false,
   },
   {
     title: "Database",
     icon: Database,
     url: "/database",
+    isActive: false,
   },
   {
     title: "Settings",
     icon: Settings,
     url: "/settings",
+    isActive: false,
   },
 ]
 
 const Dashboard = () => {
   const navigate = useNavigate()
-  const location = useLocation()
-  const [user, setUser] = useState<{ email: string } | null>(null)
+
+  // Initialize user immediately - no loading state needed for this
+  const initializeUser = () => {
+    const token = localStorage.getItem('user_access_token')
+    if (!token) {
+      navigate('/login')
+      return null
+    }
+    return { email: 'admin@iotdevices.com' }
+  }
+
+  const [user] = useState<{ email: string } | null>(initializeUser)
 
   // Helper function to get user initials
   const getUserInitials = (email: string) => {
@@ -102,41 +119,7 @@ const Dashboard = () => {
     return name.charAt(0).toUpperCase() + name.slice(1)
   }
 
-  useEffect(() => {
-    // Check if user is authenticated
-    const token = localStorage.getItem('user_access_token')
-    if (!token) {
-      navigate('/login')
-      return
-    }
 
-    // Fetch current user data from API
-    const fetchUserData = async () => {
-      try {
-        const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/auth/me`, {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        })
-
-        if (response.ok) {
-          const userData = await response.json()
-          setUser({ email: userData.email })
-        } else {
-          // Token might be invalid, redirect to login
-          localStorage.removeItem('user_access_token')
-          localStorage.removeItem('user_refresh_token')
-          navigate('/login')
-        }
-      } catch (error) {
-        console.error('Failed to fetch user data:', error)
-        // Fallback to placeholder if API call fails
-        setUser({ email: 'admin@iotdevices.com' })
-      }
-    }
-
-    fetchUserData()
-  }, [navigate])
 
   const handleLogout = () => {
     localStorage.removeItem('user_access_token')
@@ -144,12 +127,9 @@ const Dashboard = () => {
     navigate('/login')
   }
 
+  // If no user, navigation to login already happened in initializeUser
   if (!user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
-      </div>
-    )
+    return null // This should rarely happen since we redirect immediately
   }
 
   return (

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
 import {
   Dialog,
   DialogContent,
@@ -15,7 +14,7 @@ import { Save, Loader2, Cpu } from 'lucide-react'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { addDevice, type DeviceFormData } from '../lib/deviceApi'
+import { addDevice } from '../lib/deviceApi'
 import {
   Form,
   FormField,
@@ -38,9 +37,10 @@ type DeviceFormValues = z.infer<typeof deviceSchema>
 
 interface AddDeviceModalProps {
   children?: React.ReactNode
+  onDeviceAdded?: (device: any) => void
 }
 
-const AddDeviceModal = ({ children }: AddDeviceModalProps) => {
+const AddDeviceModal = ({ children, onDeviceAdded }: AddDeviceModalProps) => {
   const [open, setOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -70,6 +70,11 @@ const AddDeviceModal = ({ children }: AddDeviceModalProps) => {
       // Call the API to add the device
       const newDevice = await addDevice(data, token)
       console.log('Device added successfully:', newDevice)
+
+      // Call the callback to update the parent component
+      if (onDeviceAdded) {
+        onDeviceAdded(newDevice)
+      }
 
       // Reset form and close modal on success
       form.reset()
