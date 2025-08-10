@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Plus,
@@ -10,60 +10,136 @@ import {
   Calendar,
   Clock,
   FileVideo,
-  Database
+  Database,
+  ExternalLink
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import Layout from '@/components/Layout'
 import AddAdvertisementModal from '@/components/AddAdvertisementModal'
+import axios from 'axios'
 
+// Advertisement interface
+interface Advertisement {
+  id: number
+  title: string
+  description?: string
+  category?: string
+  priority: string
+  tags?: string
+  google_drive_file_id: string
+  public_share_link: string
+  file_size?: number
+  duration?: string
+  resolution: string
+  scheduled_start?: string
+  scheduled_end?: string
+  status: string
+  created_at: string
+  updated_at: string
+}
 
-
-// Mock advertisement data
-const mockAdvertisements = [
+// Mock advertisement data (fallback)
+const mockAdvertisements: Advertisement[] = [
   {
     id: 1,
     title: "Summer Sale Campaign",
     description: "Promotional video for summer collection",
+    category: "retail",
+    priority: "high",
+    tags: "summer,sale,promotion",
+    google_drive_file_id: "mock-file-id-1",
+    public_share_link: "https://drive.google.com/uc?export=download&id=mock-file-id-1",
+    file_size: 2147483648, // 2.1 GB in bytes
     duration: "00:30",
     resolution: "8K",
+    scheduled_start: "2024-01-20T00:00:00Z",
+    scheduled_end: "2024-02-20T23:59:59Z",
     status: "active",
-    createdAt: "2024-01-15",
-    scheduledStart: "2024-01-20",
-    scheduledEnd: "2024-02-20",
-    thumbnail: "/api/placeholder/300/200",
-    fileSize: "2.1 GB"
+    created_at: "2024-01-15T10:00:00Z",
+    updated_at: "2024-01-15T10:00:00Z"
   },
   {
     id: 2,
     title: "New Product Launch",
     description: "Introduction video for latest product line",
+    category: "technology",
+    priority: "medium",
+    tags: "product,launch,new",
+    google_drive_file_id: "mock-file-id-2",
+    public_share_link: "https://drive.google.com/uc?export=download&id=mock-file-id-2",
+    file_size: 5153960755, // 4.8 GB in bytes
     duration: "01:15",
     resolution: "8K",
+    scheduled_start: "2024-02-01T00:00:00Z",
+    scheduled_end: "2024-03-01T23:59:59Z",
     status: "scheduled",
-    createdAt: "2024-01-10",
-    scheduledStart: "2024-02-01",
-    scheduledEnd: "2024-03-01",
-    thumbnail: "/api/placeholder/300/200",
-    fileSize: "4.8 GB"
+    created_at: "2024-01-10T10:00:00Z",
+    updated_at: "2024-01-10T10:00:00Z"
   },
   {
     id: 3,
     title: "Brand Awareness",
     description: "Corporate branding advertisement",
+    category: "other",
+    priority: "low",
+    tags: "brand,awareness,corporate",
+    google_drive_file_id: "mock-file-id-3",
+    public_share_link: "https://drive.google.com/uc?export=download&id=mock-file-id-3",
+    file_size: 3435973837, // 3.2 GB in bytes
     duration: "00:45",
     resolution: "8K",
+    scheduled_start: "2024-01-10T00:00:00Z",
+    scheduled_end: "2024-12-31T23:59:59Z",
     status: "paused",
-    createdAt: "2024-01-05",
-    scheduledStart: "2024-01-10",
-    scheduledEnd: "2024-12-31",
-    thumbnail: "/api/placeholder/300/200",
-    fileSize: "3.2 GB"
+    created_at: "2024-01-05T10:00:00Z",
+    updated_at: "2024-01-05T10:00:00Z"
   }
 ]
 
 const Advertisements = () => {
-  const [advertisements] = useState(mockAdvertisements)
+  const [advertisements, setAdvertisements] = useState<Advertisement[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
+
+  // Fetch advertisements from backend
+  const fetchAdvertisements = async () => {
+    try {
+      setLoading(true)
+      setError(null)
+      const token = localStorage.getItem('user_access_token')
+      const response = await axios.get(`${import.meta.env.VITE_API_BASE_URL}/advertisements`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      setAdvertisements(response.data)
+    } catch (error: any) {
+      console.error('Failed to fetch advertisements:', error)
+      setError('Failed to load advertisements')
+      // Use mock data as fallback
+      setAdvertisements(mockAdvertisements as Advertisement[])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchAdvertisements()
+  }, [])
+
+  // Helper function to format file size
+  const formatFileSize = (bytes?: number) => {
+    if (!bytes) return 'Unknown'
+    const k = 1024
+    const sizes = ['Bytes', 'KB', 'MB', 'GB']
+    const i = Math.floor(Math.log(bytes) / Math.log(k))
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+  }
+
+  // Helper function to format date
+  const formatDate = (dateString?: string) => {
+    if (!dateString) return 'Not set'
+    return new Date(dateString).toLocaleDateString()
+  }
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -80,7 +156,7 @@ const Advertisements = () => {
 
   const filteredAdvertisements = advertisements.filter(ad =>
     ad.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    ad.description.toLowerCase().includes(searchTerm.toLowerCase())
+    (ad.description && ad.description.toLowerCase().includes(searchTerm.toLowerCase()))
   )
 
   return (
@@ -90,7 +166,7 @@ const Advertisements = () => {
       searchValue={searchTerm}
       onSearch={setSearchTerm}
       headerActions={
-        <AddAdvertisementModal>
+        <AddAdvertisementModal onUploadSuccess={fetchAdvertisements}>
           <Button className="text-white">
             <Plus className="w-4 h-4 mr-2" />
             Upload Advertisement
@@ -163,12 +239,8 @@ const Advertisements = () => {
               {filteredAdvertisements.map((ad) => (
                 <div key={ad.id} className="bg-card rounded-xl shadow-sm border border-border overflow-hidden">
                   {/* Thumbnail */}
-                  <div className="relative h-48 bg-muted">
-                    <img 
-                      src={ad.thumbnail} 
-                      alt={ad.title}
-                      className="w-full h-full object-cover"
-                    />
+                  <div className="relative h-48 bg-muted flex items-center justify-center">
+                    <FileVideo className="w-16 h-16 text-muted-foreground" />
                     <div className="absolute top-2 right-2">
                       <Badge className={`${getStatusColor(ad.status)} border`}>
                         {ad.status}
@@ -190,15 +262,26 @@ const Advertisements = () => {
                     <div className="space-y-2 text-xs text-muted-foreground mb-4">
                       <div className="flex items-center">
                         <Calendar className="w-3 h-3 mr-1" />
-                        Created: {ad.createdAt}
+                        Created: {formatDate(ad.created_at)}
                       </div>
                       <div className="flex items-center">
                         <Clock className="w-3 h-3 mr-1" />
-                        Schedule: {ad.scheduledStart} - {ad.scheduledEnd}
+                        Schedule: {formatDate(ad.scheduled_start)} - {formatDate(ad.scheduled_end)}
                       </div>
                       <div className="flex items-center">
                         <Database className="w-3 h-3 mr-1" />
-                        Size: {ad.fileSize}
+                        Size: {formatFileSize(ad.file_size)}
+                      </div>
+                      <div className="flex items-center">
+                        <ExternalLink className="w-3 h-3 mr-1" />
+                        <a
+                          href={ad.public_share_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-500 hover:text-blue-600 text-xs"
+                        >
+                          View on Google Drive
+                        </a>
                       </div>
                     </div>
 

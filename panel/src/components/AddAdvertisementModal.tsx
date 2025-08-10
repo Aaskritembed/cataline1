@@ -19,10 +19,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Upload, X, FileVideo, Calendar, Clock } from 'lucide-react'
+import { Upload, X, FileVideo, Calendar, Clock, ExternalLink } from 'lucide-react'
+import axios from 'axios'
 
 interface AddAdvertisementModalProps {
   children: React.ReactNode
+  onUploadSuccess?: () => void
 }
 
 interface FormData {
@@ -36,10 +38,12 @@ interface FormData {
   videoFile: File | null
 }
 
-const AddAdvertisementModal = ({ children }: AddAdvertisementModalProps) => {
+const AddAdvertisementModal = ({ children, onUploadSuccess }: AddAdvertisementModalProps) => {
   const [open, setOpen] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const [dragActive, setDragActive] = useState(false)
+  const [isAuthorizing, setIsAuthorizing] = useState(false)
+  const [isAuthorized, setIsAuthorized] = useState(false)
   const [formData, setFormData] = useState<FormData>({
     title: '',
     description: '',
@@ -120,9 +124,56 @@ const AddAdvertisementModal = ({ children }: AddAdvertisementModalProps) => {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
   }
 
+  const handleGoogleAuth = async () => {
+    setIsAuthorizing(true)
+    try {
+      const token = localStorage.getItem('user_access_token')
+      const response = await axios.get(`${import.meta.env.VITE_API_BASE_URL}/google/auth-url`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+
+      const { auth_url, state } = response.data
+
+      // Store state for verification
+      localStorage.setItem('google_oauth_state', state)
+
+      // Open Google OAuth in popup
+      const popup = window.open(
+        auth_url,
+        'google-auth',
+        'width=500,height=600,scrollbars=yes,resizable=yes'
+      )
+
+      // Listen for popup close or message
+      const checkClosed = setInterval(() => {
+        if (popup?.closed) {
+          clearInterval(checkClosed)
+          setIsAuthorizing(false)
+          // Check if authorization was successful
+          checkAuthStatus()
+        }
+      }, 1000)
+
+    } catch (error) {
+      console.error('Google auth failed:', error)
+      alert('Failed to start Google authorization')
+      setIsAuthorizing(false)
+    }
+  }
+
+  const checkAuthStatus = async () => {
+    try {
+      const token = localStorage.getItem('user_access_token')
+      // You could add an endpoint to check if user has valid Google tokens
+      setIsAuthorized(true)
+    } catch (error) {
+      setIsAuthorized(false)
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    
+
     // Validate required fields
     if (!formData.title || !formData.description || !formData.videoFile) {
       alert('Please fill in all required fields and select a video file')
@@ -132,12 +183,36 @@ const AddAdvertisementModal = ({ children }: AddAdvertisementModalProps) => {
     setIsUploading(true)
 
     try {
-      // Simulate upload process
-      await new Promise(resolve => setTimeout(resolve, 3000))
-      
-      // Here you would typically upload to your backend
-      console.log('Uploading advertisement:', formData)
-      
+      const token = localStorage.getItem('user_access_token')
+      const uploadFormData = new FormData()
+
+      uploadFormData.append('file', formData.videoFile)
+      uploadFormData.append('title', formData.title)
+      uploadFormData.append('description', formData.description || '')
+      uploadFormData.append('category', formData.category || '')
+      uploadFormData.append('priority', formData.priority)
+      uploadFormData.append('tags', formData.tags || '')
+
+      if (formData.scheduledStart) {
+        uploadFormData.append('scheduled_start', formData.scheduledStart)
+      }
+      if (formData.scheduledEnd) {
+        uploadFormData.append('scheduled_end', formData.scheduledEnd)
+      }
+
+      const response = await axios.post(`${import.meta.env.VITE_API_BASE_URL}/advertisements/upload`, uploadFormData, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'multipart/form-data'
+        },
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent.total) {
+            const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total)
+            console.log(`Upload progress: ${percentCompleted}%`)
+          }
+        }
+      })
+
       // Reset form and close modal
       setFormData({
         title: '',
@@ -150,12 +225,24 @@ const AddAdvertisementModal = ({ children }: AddAdvertisementModalProps) => {
         videoFile: null
       })
       setOpen(false)
-      
-      // Show success message
-      alert('Advertisement uploaded successfully!')
-    } catch (error) {
+
+      // Show success message with public link
+      const { public_link } = response.data
+      alert(`Advertisement uploaded successfully! Public link: ${public_link}`)
+
+      // Call the success callback to refresh the list
+      if (onUploadSuccess) {
+        onUploadSuccess()
+      }
+
+    } catch (error: any) {
       console.error('Upload failed:', error)
-      alert('Upload failed. Please try again.')
+      if (error.response?.status === 401 && error.response?.data?.detail?.includes('Google Drive')) {
+        alert('Google Drive access not authorized. Please authorize first.')
+        setIsAuthorized(false)
+      } else {
+        alert(error.response?.data?.detail || 'Upload failed. Please try again.')
+      }
     } finally {
       setIsUploading(false)
     }
@@ -175,6 +262,39 @@ const AddAdvertisementModal = ({ children }: AddAdvertisementModalProps) => {
         </DialogHeader>
         
         <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Google Drive Authorization */}
+          {!isAuthorized && (
+            <div className="space-y-3 p-4 bg-blue-50 dark:bg-blue-950/20 rounded-lg border border-blue-200 dark:border-blue-800">
+              <div className="flex items-center space-x-2">
+                <ExternalLink className="w-5 h-5 text-blue-600" />
+                <h3 className="font-medium text-blue-900 dark:text-blue-100">Google Drive Authorization Required</h3>
+              </div>
+              <p className="text-sm text-blue-700 dark:text-blue-200">
+                To upload advertisements, we need access to your Google Drive to store the video files.
+                Your files will be made publicly accessible so IoT devices can download them directly.
+              </p>
+              <Button
+                type="button"
+                onClick={handleGoogleAuth}
+                disabled={isAuthorizing}
+                className="w-full"
+                variant="outline"
+              >
+                {isAuthorizing ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin mr-2" />
+                    Authorizing...
+                  </>
+                ) : (
+                  <>
+                    <ExternalLink className="w-4 h-4 mr-2" />
+                    Authorize Google Drive Access
+                  </>
+                )}
+              </Button>
+            </div>
+          )}
+
           {/* Video Upload Area */}
           <div className="space-y-2">
             <Label htmlFor="video-upload">Video File *</Label>
@@ -346,16 +466,25 @@ const AddAdvertisementModal = ({ children }: AddAdvertisementModalProps) => {
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isUploading} className="text-white">
+            <Button
+              type="submit"
+              disabled={isUploading || !isAuthorized}
+              className="text-white"
+            >
               {isUploading ? (
                 <>
                   <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                  Uploading...
+                  Uploading to Google Drive...
+                </>
+              ) : !isAuthorized ? (
+                <>
+                  <ExternalLink className="w-4 h-4 mr-2" />
+                  Authorize Google Drive First
                 </>
               ) : (
                 <>
                   <Upload className="w-4 h-4 mr-2" />
-                  Upload Advertisement
+                  Upload to Google Drive
                 </>
               )}
             </Button>
