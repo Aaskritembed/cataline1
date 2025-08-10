@@ -5,43 +5,15 @@ import {
   Cpu,
   Wifi,
   Shield,
-  Settings,
-  BarChart3,
-  Bell,
-  LogOut,
-  Search,
-  Home,
-  Users,
-  Activity,
-  Database,
-  ChevronsUpDown,
-  User,
-  CreditCard,
-  Sparkles,
   Plus,
   Edit,
   Trash2,
   MoreHorizontal,
   MapPin,
   Calendar,
-  Hash
+  Hash,
+  Activity
 } from 'lucide-react'
-import { Input } from '@/components/ui/input'
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarTrigger,
-} from '@/components/ui/sidebar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,98 +22,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import Layout from '@/components/Layout'
 import AddDeviceModal from '@/components/AddDeviceModal'
 import EditDeviceModal from '@/components/EditDeviceModal'
 import DeleteDeviceModal from '@/components/DeleteDeviceModal'
 import { getDevices, type Device } from '@/lib/deviceApi'
 
-// Menu items for the sidebar
-const menuItems = [
-  {
-    title: "Dashboard",
-    icon: Home,
-    url: "/dashboard",
-  },
-  {
-    title: "Devices",
-    icon: Cpu,
-    url: "/devices",
-    isActive: true,
-  },
-  {
-    title: "Analytics",
-    icon: BarChart3,
-    url: "/analytics",
-  },
-  {
-    title: "Users",
-    icon: Users,
-    url: "/users",
-  },
-  {
-    title: "Activity",
-    icon: Activity,
-    url: "/activity",
-  },
-  {
-    title: "Database",
-    icon: Database,
-    url: "/database",
-  },
-  {
-    title: "Settings",
-    icon: Settings,
-    url: "/settings",
-  },
-]
 
-interface UserInfo {
-  id: number
-  email: string
-  created_at: string
-}
 
 const Devices = () => {
   const navigate = useNavigate()
-
-  // Initialize user immediately - no loading state needed for this
-  const initializeUser = () => {
-    const token = localStorage.getItem('user_access_token')
-    if (!token) {
-      navigate('/login')
-      return null
-    }
-    return {
-      id: 1,
-      email: "admin@iotdevices.com",
-      created_at: new Date().toISOString()
-    }
-  }
-
-  const [user] = useState<UserInfo | null>(initializeUser)
   const [devices, setDevices] = useState<Device[]>([])
   const [devicesLoading, setDevicesLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
-
-  // Helper functions for user display
-  const getDisplayName = (email: string) => {
-    return email.split('@')[0]
-  }
-
-  const getUserInitials = (email: string) => {
-    const name = getDisplayName(email)
-    return name.slice(0, 2).toUpperCase()
-  }
-
-  const handleLogout = () => {
-    localStorage.removeItem('user_access_token')
-    localStorage.removeItem('user_refresh_token')
-    navigate('/login')
-  }
 
   const retryFetchDevices = () => {
     setError(null)
@@ -222,11 +118,9 @@ const Devices = () => {
       }
     }
 
-    // Fetch devices immediately if we have a user (which we should)
-    if (user) {
-      fetchDevices()
-    }
-  }, [navigate, user])
+    // Fetch devices immediately
+    fetchDevices()
+  }, [navigate])
 
   // Filter devices based on search term
   const filteredDevices = devices.filter(device =>
@@ -246,157 +140,21 @@ const Devices = () => {
     })
   }
 
-  // If no user, navigation to login already happened in initializeUser
-  if (!user) {
-    return null // This should rarely happen since we redirect immediately
-  }
-
   return (
-    <SidebarProvider>
-      <div className="min-h-screen flex w-full bg-background">
-        <Sidebar collapsible="icon">
-          <SidebarHeader>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton size="lg" asChild>
-                  <a href="/dashboard">
-                    <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary/80">
-                      <Cpu className="size-4 text-primary-foreground" />
-                    </div>
-                    <div className="grid flex-1 text-left text-sm leading-tight">
-                      <span className="truncate font-semibold">Catiline</span>
-                      <span className="truncate text-xs">IoT Platform</span>
-                    </div>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarHeader>
-          <SidebarContent>
-            <SidebarGroup>
-              <SidebarGroupLabel>Navigation</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {menuItems.map((item) => (
-                    <SidebarMenuItem key={item.title}>
-                      <SidebarMenuButton asChild isActive={item.isActive} tooltip={item.title}>
-                        <a href={item.url}>
-                          <item.icon className="w-4 h-4" />
-                          <span>{item.title}</span>
-                        </a>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </SidebarContent>
-          <SidebarFooter>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <SidebarMenuButton
-                      size="lg"
-                      className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-                    >
-                      <Avatar className="h-8 w-8 rounded-lg">
-                        <AvatarImage src="/avatars/user.jpg" alt={getDisplayName(user.email)} />
-                        <AvatarFallback className="rounded-lg">{getUserInitials(user.email)}</AvatarFallback>
-                      </Avatar>
-                      <div className="grid flex-1 text-left text-sm leading-tight">
-                        <span className="truncate font-semibold">{getDisplayName(user.email)}</span>
-                        <span className="truncate text-xs">{user.email}</span>
-                      </div>
-                      <ChevronsUpDown className="ml-auto size-4" />
-                    </SidebarMenuButton>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    className="w-[--radix-dropdown-menu-trigger-width] min-w-56 rounded-lg"
-                    side="bottom"
-                    align="end"
-                    sideOffset={4}
-                  >
-                    <DropdownMenuLabel className="p-0 font-normal">
-                      <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                        <Avatar className="h-8 w-8 rounded-lg">
-                          <AvatarImage src="/avatars/user.jpg" alt={getDisplayName(user.email)} />
-                          <AvatarFallback className="rounded-lg">{getUserInitials(user.email)}</AvatarFallback>
-                        </Avatar>
-                        <div className="grid flex-1 text-left text-sm leading-tight">
-                          <span className="truncate font-semibold">{getDisplayName(user.email)}</span>
-                          <span className="truncate text-xs">{user.email}</span>
-                        </div>
-                      </div>
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem>
-                      <Sparkles className="mr-2 h-4 w-4" />
-                      Upgrade to Pro
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem>
-                      <User className="mr-2 h-4 w-4" />
-                      Account
-                    </DropdownMenuItem>
-                    <DropdownMenuItem>
-                      <CreditCard className="mr-2 h-4 w-4" />
-                      Billing
-                    </DropdownMenuItem>
-                    <DropdownMenuItem>
-                      <Bell className="mr-2 h-4 w-4" />
-                      Notifications
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={handleLogout}>
-                      <LogOut className="mr-2 h-4 w-4" />
-                      Log out
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarFooter>
-        </Sidebar>
-        <SidebarInset>
-          {/* Header */}
-          <header className="bg-card shadow-sm border-b border-border">
-            <div className="flex justify-between items-center h-16 px-4">
-              <div className="flex items-center gap-4">
-                <SidebarTrigger />
-                <div>
-                  <p className="text-xl font-semibold text-card-foreground">Devices</p>
-                  <p className="text-sm text-muted-foreground">Manage your IoT devices</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-4">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-                  <Input
-                    placeholder="Search devices..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10 w-64"
-                  />
-                </div>
-                {devicesLoading && (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <div className="w-4 h-4 border-2 border-muted border-t-primary rounded-full animate-spin"></div>
-                    <span>Loading devices...</span>
-                  </div>
-                )}
-                <AddDeviceModal onDeviceAdded={handleDeviceAdded}>
-                  <Button className="text-white">
-                    <Plus className="w-4 h-4 mr-2" />
-                    Add Device
-                  </Button>
-                </AddDeviceModal>
-              </div>
-            </div>
-          </header>
-
-          {/* Main Content */}
-          <main className="flex-1 p-6">
+    <Layout
+      title="Device Management"
+      searchPlaceholder="Search devices..."
+      searchValue={searchTerm}
+      onSearch={setSearchTerm}
+      headerActions={
+        <AddDeviceModal onDeviceAdded={handleDeviceAdded}>
+          <Button className="text-white">
+            <Plus className="w-4 h-4 mr-2" />
+            Add Device
+          </Button>
+        </AddDeviceModal>
+      }
+    >
             {error ? (
               <div className="flex items-center justify-center h-64">
                 <div className="text-center">
@@ -619,10 +377,7 @@ const Devices = () => {
                 </div>
               </div>
             )}
-          </main>
-        </SidebarInset>
-      </div>
-    </SidebarProvider>
+    </Layout>
   )
 }
 

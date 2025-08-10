@@ -83,9 +83,10 @@ const Login = () => {
       <div className="relative z-50 w-full h-full">
         <div className="flex flex-col md:flex-row min-h-screen">
           {/* Left Side - Logo and Content */}
-          <div className="md:flex-1 md:flex md:flex-col md:items-center md:justify-center pt-4 pb-2 md:p-8 text-center">
-            <div className="md:space-y-6">
-              <div className="flex items-center justify-center space-x-3 md:mb-8">
+          <div className="md:flex-1 flex flex-col items-center justify-center p-6 md:p-12 text-center">
+            <div className="w-full max-w-md space-y-8">
+              {/* Logo Section */}
+              <div className="flex items-center justify-center space-x-3">
                 <div className="relative">
                   <div className="w-16 h-16 bg-gradient-to-r from-primary to-primary/80 rounded-2xl flex items-center justify-center shadow-lg">
                     <Cpu className="w-8 h-8 text-primary-foreground" />
@@ -114,12 +115,12 @@ const Login = () => {
               </div>
 
               {/* Features */}
-              <div className="hidden md:grid grid-cols-1 gap-4 mt-6">
+              <div className="hidden md:block space-y-4">
                 <div className="flex items-center space-x-3 p-4 bg-card/50 backdrop-blur-sm rounded-xl border border-border">
                   <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
                     <Activity className="w-5 h-5 text-primary" />
                   </div>
-                  <div>
+                  <div className="text-left">
                     <h3 className="font-semibold text-card-foreground">Real-time Monitoring</h3>
                     <p className="text-sm text-muted-foreground">Monitor device status and performance in real-time</p>
                   </div>
@@ -129,7 +130,7 @@ const Login = () => {
                   <div className="w-10 h-10 bg-green-500/10 rounded-lg flex items-center justify-center">
                     <Shield className="w-5 h-5 text-green-500" />
                   </div>
-                  <div>
+                  <div className="text-left">
                     <h3 className="font-semibold text-card-foreground">Secure & Encrypted</h3>
                     <p className="text-sm text-muted-foreground">Your IoT device data is protected with enterprise-grade security</p>
                   </div>
