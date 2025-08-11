@@ -232,7 +232,6 @@ const AddAdvertisementModal = ({ children, onUploadSuccess }: AddAdvertisementMo
 
   const checkAuthStatus = async () => {
     try {
-      const token = localStorage.getItem('user_access_token')
       // You could add an endpoint to check if user has valid Google tokens
       setIsAuthorized(true)
     } catch (error) {

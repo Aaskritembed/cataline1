@@ -234,8 +234,31 @@ const Advertisements = () => {
               <h2 className="text-2xl font-bold text-card-foreground">Advertisements</h2>
             </div>
 
+            {/* Loading State */}
+            {loading && (
+              <div className="text-center py-12">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
+                <p className="text-muted-foreground">Loading advertisements...</p>
+              </div>
+            )}
+
+            {/* Error State */}
+            {error && !loading && (
+              <div className="text-center py-12">
+                <div className="text-red-500 mb-4">
+                  <FileVideo className="w-12 h-12 mx-auto mb-2" />
+                </div>
+                <h3 className="text-lg font-semibold text-card-foreground mb-2">Error Loading Advertisements</h3>
+                <p className="text-muted-foreground mb-4">{error}</p>
+                <Button onClick={fetchAdvertisements} variant="outline">
+                  Try Again
+                </Button>
+              </div>
+            )}
+
             {/* Advertisements Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {!loading && !error && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredAdvertisements.map((ad) => (
                 <div key={ad.id} className="bg-card rounded-xl shadow-sm border border-border overflow-hidden">
                   {/* Thumbnail */}
@@ -305,22 +328,23 @@ const Advertisements = () => {
                   </div>
                 </div>
               ))}
-            </div>
 
-            {filteredAdvertisements.length === 0 && (
-              <div className="text-center py-12">
-                <FileVideo className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                <h3 className="text-lg font-semibold text-card-foreground mb-2">No advertisements found</h3>
-                <p className="text-muted-foreground mb-4">
-                  {searchTerm ? 'Try adjusting your search terms' : 'Get started by uploading your first advertisement'}
-                </p>
-                {!searchTerm && (
-                  <AddAdvertisementModal>
-                    <Button className="text-white">
-                      <Plus className="w-4 h-4 mr-2" />
-                      Upload Advertisement
-                    </Button>
-                  </AddAdvertisementModal>
+                {filteredAdvertisements.length === 0 && (
+                  <div className="col-span-full text-center py-12">
+                    <FileVideo className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold text-card-foreground mb-2">No advertisements found</h3>
+                    <p className="text-muted-foreground mb-4">
+                      {searchTerm ? 'Try adjusting your search terms' : 'Get started by uploading your first advertisement'}
+                    </p>
+                    {!searchTerm && (
+                      <AddAdvertisementModal>
+                        <Button className="text-white">
+                          <Plus className="w-4 h-4 mr-2" />
+                          Upload Advertisement
+                        </Button>
+                      </AddAdvertisementModal>
+                    )}
+                  </div>
                 )}
               </div>
             )}
