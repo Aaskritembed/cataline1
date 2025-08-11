@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import axios from 'axios'
+import { useNavigate, useSearchParams } from 'react-router'
 
 const GoogleCallback = () => {
   const [searchParams] = useSearchParams()
@@ -9,7 +8,14 @@ const GoogleCallback = () => {
   const [message, setMessage] = useState('')
 
   useEffect(() => {
+    let hasProcessed = false
+
     const handleCallback = async () => {
+      if (hasProcessed) {
+        console.log('Callback already processed, ignoring')
+        return
+      }
+      hasProcessed = true
       try {
         const code = searchParams.get('code')
         const state = searchParams.get('state')
@@ -18,43 +24,50 @@ const GoogleCallback = () => {
         if (error) {
           setStatus('error')
           setMessage(`Authorization failed: ${error}`)
+
+          // Send error to parent window if this is a popup
+          if (window.opener) {
+            window.opener.postMessage({
+              type: 'GOOGLE_AUTH_ERROR',
+              error: error
+            }, window.location.origin)
+          }
           return
         }
 
         if (!code || !state) {
           setStatus('error')
           setMessage('Missing authorization code or state')
+
+          // Send error to parent window if this is a popup
+          if (window.opener) {
+            window.opener.postMessage({
+              type: 'GOOGLE_AUTH_ERROR',
+              error: 'Missing authorization code or state'
+            }, window.location.origin)
+          }
           return
         }
 
-        // Verify state matches what we stored
-        const storedState = localStorage.getItem('google_oauth_state')
-        if (state !== storedState) {
-          setStatus('error')
-          setMessage('Invalid state parameter')
-          return
-        }
-
-        // Clean up stored state
-        localStorage.removeItem('google_oauth_state')
-
-        // Exchange code for tokens
-        const token = localStorage.getItem('user_access_token')
-        await axios.post(`${import.meta.env.VITE_API_BASE_URL}/google/callback`, {
-          code,
-          state
-        }, {
-          headers: { Authorization: `Bearer ${token}` }
-        })
-
-        setStatus('success')
-        setMessage('Google Drive access authorized successfully!')
-        
-        // Close popup if this is running in a popup
+        // Send success data to parent window if this is a popup
         if (window.opener) {
-          window.close()
+          window.opener.postMessage({
+            type: 'GOOGLE_AUTH_SUCCESS',
+            code: code,
+            state: state
+          }, window.location.origin)
+
+          setStatus('success')
+          setMessage('Authorization successful! Closing window...')
+
+          // Close popup after a short delay
+          setTimeout(() => {
+            window.close()
+          }, 1000)
         } else {
-          // Redirect to advertisements page
+          // If not in popup, redirect to advertisements page
+          setStatus('success')
+          setMessage('Authorization successful! Redirecting...')
           setTimeout(() => {
             navigate('/advertisements')
           }, 2000)
@@ -63,7 +76,15 @@ const GoogleCallback = () => {
       } catch (error: any) {
         console.error('Google callback error:', error)
         setStatus('error')
-        setMessage(error.response?.data?.detail || 'Failed to authorize Google Drive access')
+        setMessage('Failed to process authorization callback')
+
+        // Send error to parent window if this is a popup
+        if (window.opener) {
+          window.opener.postMessage({
+            type: 'GOOGLE_AUTH_ERROR',
+            error: 'Failed to process authorization callback'
+          }, window.location.origin)
+        }
       }
     }
 

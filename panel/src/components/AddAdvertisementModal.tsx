@@ -134,9 +134,6 @@ const AddAdvertisementModal = ({ children, onUploadSuccess }: AddAdvertisementMo
 
       const { auth_url, state } = response.data
 
-      // Store state for verification
-      localStorage.setItem('google_oauth_state', state)
-
       // Open Google OAuth in popup
       const popup = window.open(
         auth_url,
@@ -144,15 +141,87 @@ const AddAdvertisementModal = ({ children, onUploadSuccess }: AddAdvertisementMo
         'width=500,height=600,scrollbars=yes,resizable=yes'
       )
 
-      // Listen for popup close or message
+      // Flag to prevent duplicate processing
+      let isProcessing = false
+
+      // Listen for messages from popup
+      const handleMessage = async (event: MessageEvent) => {
+        // Verify origin for security
+        if (event.origin !== window.location.origin) {
+          return
+        }
+
+        // Prevent duplicate processing
+        if (isProcessing) {
+          console.log('Already processing auth message, ignoring duplicate')
+          return
+        }
+
+        if (event.data.type === 'GOOGLE_AUTH_SUCCESS') {
+          isProcessing = true
+          const { code, state: receivedState } = event.data
+
+          // Verify state matches
+          if (receivedState !== state) {
+            console.error('State mismatch in popup message')
+            setIsAuthorizing(false)
+            isProcessing = false
+            return
+          }
+
+          try {
+            console.log('Exchanging code for tokens...')
+            // Exchange code for tokens
+            await axios.post(`${import.meta.env.VITE_API_BASE_URL}/google/callback`, {
+              code,
+              state: receivedState
+            }, {
+              headers: { Authorization: `Bearer ${token}` }
+            })
+
+            console.log('Token exchange successful')
+            // Success - check auth status and close popup
+            await checkAuthStatus()
+            popup?.close()
+            setIsAuthorizing(false)
+          } catch (error: any) {
+            console.error('Token exchange failed:', error)
+            setIsAuthorizing(false)
+          }
+          isProcessing = false
+        } else if (event.data.type === 'GOOGLE_AUTH_ERROR') {
+          console.error('Google auth error from popup:', event.data.error)
+          setIsAuthorizing(false)
+          popup?.close()
+        }
+      }
+
+      // Add message listener
+      window.addEventListener('message', handleMessage)
+
+      // Listen for popup close (fallback)
       const checkClosed = setInterval(() => {
         if (popup?.closed) {
           clearInterval(checkClosed)
+          window.removeEventListener('message', handleMessage)
           setIsAuthorizing(false)
-          // Check if authorization was successful
-          checkAuthStatus()
         }
       }, 1000)
+
+      // Cleanup function for timeout
+      const cleanup = () => {
+        clearInterval(checkClosed)
+        window.removeEventListener('message', handleMessage)
+      }
+
+      // Set a timeout to cleanup if popup doesn't respond
+      setTimeout(() => {
+        if (!popup?.closed) {
+          console.log('Auth timeout, cleaning up...')
+          cleanup()
+          setIsAuthorizing(false)
+        }
+      }, 300000) // 5 minutes timeout
 
     } catch (error) {
       console.error('Google auth failed:', error)
