@@ -4,6 +4,8 @@ from typing import Optional
 import json
 import secrets
 import urllib.parse
+import asyncio
+import logging
 
 from fastapi import FastAPI, HTTPException, Depends, status, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +23,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sess
 from dotenv import load_dotenv
 import httpx
 import io
+import paho.mqtt.client as mqtt
 
 # Load environment variables from .env file
 load_dotenv()
@@ -38,6 +41,18 @@ GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:5173/au
 
 if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
     print("Warning: Google OAuth credentials not configured. Google Drive features will be disabled.")
+
+# MQTT Configuration
+MQTT_BROKER = os.getenv("MQTT_BROKER", "broker.hivemq.com")
+MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+MQTT_KEEPALIVE = int(os.getenv("MQTT_KEEPALIVE", "60"))
+MQTT_CLIENT_ID = os.getenv("MQTT_CLIENT_ID", f"catiline_api_{secrets.token_hex(8)}")
+
+# MQTT Topics
+MQTT_TOPIC_DEVICE_COMMAND = "catiline/devices/{device_id}/command"
+MQTT_TOPIC_DEVICE_RESPONSE = "catiline/devices/{device_id}/response"
+MQTT_TOPIC_DEVICE_STATUS = "catiline/devices/+/status"
+MQTT_TOPIC_DEVICE_RESPONSE_WILDCARD = "catiline/devices/+/response"
 
 # Database setup - Aiven PostgreSQL
 POSTGRES_URI = os.getenv("POSTGRES_URI")
@@ -203,6 +218,111 @@ class UploadResponse(BaseModel):
     advertisement: AdvertisementResponse
     public_link: str
 
+# MQTT Command Models
+class BookedSlot(BaseModel):
+    StartDate: str  # Format: "2025-08-15"
+    StartTime: str  # Format: "14:30"
+    StopDate: Optional[str] = None  # Format: "2025-08-16"
+    StopTime: Optional[str] = None  # Format: "09:15"
+
+class ScheduledCommand(BaseModel):
+    Action: str = "Scheduled"
+    ContentType: str  # "video/mp4" or "application/pdf"
+    AdUrl: str
+    AdName: str
+    BookedSlots: list[BookedSlot]
+
+class MainCommand(BaseModel):
+    Action: str = "main"
+    ContentType: str  # "video/mp4" or "application/pdf"
+    AdUrl: str
+    FileName: str
+
+class DeleteCommand(BaseModel):
+    Action: str = "Delete"
+    AdFileName: str
+
+class ReloadCommand(BaseModel):
+    Action: str = "Reload"
+
+class DeviceStatusCommand(BaseModel):
+    Action: str = "DeviceStatus"
+
+# Device Response Models
+class AcknowledgeScheduledResponse(BaseModel):
+    Action: str = "AcknowledgeScheduled"
+    ContentType: str
+    FileName: str
+    Status: str  # "Downloaded" or "notDownloaded"
+
+class AcknowledgeMainResponse(BaseModel):
+    Action: str = "AcknowledgeMain"
+    ContentType: str
+    FileName: str
+    Status: str  # "Downloaded"
+
+class AcknowledgeDeleteResponse(BaseModel):
+    Action: str = "AcknowledgeDelete"
+    AdFileName: str
+    Status: str  # "Deleted" or "NotDeleted"
+
+class FileList(BaseModel):
+    Main: list[str]
+    Schedule: list[str]
+
+class ReloadResponse(BaseModel):
+    AllFiles: FileList
+
+class DeviceInfo(BaseModel):
+    Uptime: str
+
+class CPU(BaseModel):
+    UsagePercent: float
+    TemperatureC: float
+
+class Memory(BaseModel):
+    TotalMB: int
+    UsedMB: int
+    FreeMB: int
+    UsagePercent: float
+
+class Storage(BaseModel):
+    TotalGB: int
+    UsedGB: float
+    FreeGB: float
+    UsagePercent: float
+
+class NetworkInterface(BaseModel):
+    Interface: str
+    IPAddress: str
+    MACAddress: Optional[str] = None
+    Status: Optional[str] = None
+
+class GPU(BaseModel):
+    TemperatureC: float
+    MemoryTotalMB: int
+    MemoryUsedMB: int
+
+class USBDevice(BaseModel):
+    ID: str
+    Name: str
+
+class Peripherals(BaseModel):
+    Keyboard: bool
+    Mouse: bool
+    DisplayConnected: bool
+
+class DeviceStatusResponse(BaseModel):
+    Action: str = "DeviceStatus"
+    DeviceInfo: DeviceInfo
+    CPU: CPU
+    Memory: Memory
+    Storage: list[Storage]
+    Network: list[NetworkInterface]
+    GPU: GPU
+    USBDevices: list[USBDevice]
+    Peripherals: Peripherals
+
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer()
@@ -230,6 +350,157 @@ def create_refresh_token(data: dict):
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
+
+# MQTT Service Class
+class MQTTService:
+    def __init__(self):
+        self.client = None
+        self.connected = False
+        self.logger = logging.getLogger(__name__)
+
+    async def connect(self):
+        """Connect to MQTT broker"""
+        try:
+            self.client = mqtt.Client(client_id=MQTT_CLIENT_ID)
+            self.client.on_connect = self._on_connect
+            self.client.on_disconnect = self._on_disconnect
+            self.client.on_message = self._on_message
+            self.client.on_publish = self._on_publish
+
+            # Connect to broker
+            self.client.connect(MQTT_BROKER, MQTT_PORT, MQTT_KEEPALIVE)
+            self.client.loop_start()
+
+            # Wait for connection
+            await asyncio.sleep(1)
+
+            if self.connected:
+                self.logger.info(f"Connected to MQTT broker {MQTT_BROKER}:{MQTT_PORT}")
+                # Subscribe to device status updates and responses
+                self.client.subscribe(MQTT_TOPIC_DEVICE_STATUS)
+                self.client.subscribe(MQTT_TOPIC_DEVICE_RESPONSE_WILDCARD)
+                return True
+            else:
+                self.logger.error("Failed to connect to MQTT broker")
+                return False
+
+        except Exception as e:
+            self.logger.error(f"MQTT connection error: {e}")
+            return False
+
+    def _on_connect(self, client, userdata, flags, rc):
+        """Callback for when the client receives a CONNACK response from the server"""
+        if rc == 0:
+            self.connected = True
+            self.logger.info("MQTT client connected successfully")
+        else:
+            self.connected = False
+            self.logger.error(f"MQTT connection failed with code {rc}")
+
+    def _on_disconnect(self, client, userdata, rc):
+        """Callback for when the client disconnects from the server"""
+        self.connected = False
+        self.logger.info("MQTT client disconnected")
+
+    def _on_message(self, client, userdata, msg):
+        """Callback for when a PUBLISH message is received from the server"""
+        try:
+            topic = msg.topic
+            payload = msg.payload.decode('utf-8')
+            self.logger.info(f"Received MQTT message on topic {topic}: {payload}")
+
+            # Handle device status updates
+            if topic.startswith("catiline/devices/") and topic.endswith("/status"):
+                device_id = topic.split("/")[2]
+                self._handle_device_status(device_id, payload)
+
+            # Handle device responses
+            elif topic.startswith("catiline/devices/") and topic.endswith("/response"):
+                device_id = topic.split("/")[2]
+                self._handle_device_response(device_id, payload)
+
+        except Exception as e:
+            self.logger.error(f"Error processing MQTT message: {e}")
+
+    def _on_publish(self, client, userdata, mid):
+        """Callback for when a message is published"""
+        self.logger.debug(f"Message published with mid: {mid}")
+
+    def _handle_device_status(self, device_id: str, payload: str):
+        """Handle device status updates"""
+        try:
+            status_data = json.loads(payload)
+            self.logger.info(f"Device {device_id} status: {status_data}")
+            # Here you could update device status in database if needed
+        except json.JSONDecodeError:
+            self.logger.error(f"Invalid JSON in device status message: {payload}")
+
+    def _handle_device_response(self, device_id: str, payload: str):
+        """Handle device command responses"""
+        try:
+            response_data = json.loads(payload)
+            action = response_data.get("Action", "Unknown")
+            self.logger.info(f"Device {device_id} response for action '{action}': {response_data}")
+
+            # Store response for retrieval by API endpoints
+            # You could store this in Redis, database, or in-memory cache
+            # For now, just log it
+
+        except json.JSONDecodeError:
+            self.logger.error(f"Invalid JSON in device response message: {payload}")
+
+    async def send_scheduled_command(self, device_id: str, command: ScheduledCommand):
+        """Send scheduled command to device"""
+        return await self.send_device_command(device_id, command.dict())
+
+    async def send_main_command(self, device_id: str, command: MainCommand):
+        """Send main command to device"""
+        return await self.send_device_command(device_id, command.dict())
+
+    async def send_delete_command(self, device_id: str, command: DeleteCommand):
+        """Send delete command to device"""
+        return await self.send_device_command(device_id, command.dict())
+
+    async def send_reload_command(self, device_id: str, command: ReloadCommand):
+        """Send reload command to device"""
+        return await self.send_device_command(device_id, command.dict())
+
+    async def send_device_status_command(self, device_id: str, command: DeviceStatusCommand):
+        """Send device status command to device"""
+        return await self.send_device_command(device_id, command.dict())
+
+    async def send_device_command(self, device_id: str, command: dict):
+        """Send command to specific device"""
+        if not self.connected:
+            self.logger.warning("MQTT not connected, cannot send device command")
+            return False
+
+        try:
+            topic = MQTT_TOPIC_DEVICE_COMMAND.format(device_id=device_id)
+            message = json.dumps(command)
+            result = self.client.publish(topic, message, qos=1)
+
+            if result.rc == mqtt.MQTT_ERR_SUCCESS:
+                self.logger.info(f"Sent command to device {device_id}: {command}")
+                return True
+            else:
+                self.logger.error(f"Failed to send command to device {device_id}, error code: {result.rc}")
+                return False
+
+        except Exception as e:
+            self.logger.error(f"Error sending device command: {e}")
+            return False
+
+    async def disconnect(self):
+        """Disconnect from MQTT broker"""
+        if self.client:
+            self.client.loop_stop()
+            self.client.disconnect()
+            self.connected = False
+            self.logger.info("MQTT client disconnected")
+
+# Global MQTT service instance
+mqtt_service = MQTTService()
 
 async def get_db():
     async with async_session() as session:
@@ -553,6 +824,19 @@ async def startup_event():
         if not existing_user:
             await create_user(db, "admin@iotdevices.com", "iotadmin123")
             print("Created test user: admin@iotdevices.com / iotadmin123")
+
+    # Initialize MQTT connection
+    mqtt_connected = await mqtt_service.connect()
+    if mqtt_connected:
+        print(f"MQTT service connected to {MQTT_BROKER}:{MQTT_PORT}")
+    else:
+        print(f"Warning: Failed to connect to MQTT broker {MQTT_BROKER}:{MQTT_PORT}")
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    # Disconnect MQTT service
+    await mqtt_service.disconnect()
+    print("MQTT service disconnected")
 
 @app.get("/")
 async def read_root():
@@ -1037,5 +1321,226 @@ async def public_health_check():
         "status": "healthy",
         "service": "Catiline Advertisement API",
         "quota_usage": "Zero API quota used for downloads",
+        "mqtt_connected": mqtt_service.connected,
+        "mqtt_broker": f"{MQTT_BROKER}:{MQTT_PORT}",
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
+
+# MQTT Management Endpoints
+@app.get("/mqtt/status")
+async def get_mqtt_status(current_user: User = Depends(get_current_user)):
+    """Get MQTT connection status"""
+    return {
+        "connected": mqtt_service.connected,
+        "broker": MQTT_BROKER,
+        "port": MQTT_PORT,
+        "client_id": MQTT_CLIENT_ID,
+        "topics": {
+            "device_status": MQTT_TOPIC_DEVICE_STATUS,
+            "device_command_template": MQTT_TOPIC_DEVICE_COMMAND,
+            "device_response_template": MQTT_TOPIC_DEVICE_RESPONSE,
+            "device_response_wildcard": MQTT_TOPIC_DEVICE_RESPONSE_WILDCARD
+        }
+    }
+
+@app.post("/mqtt/reconnect")
+async def reconnect_mqtt(current_user: User = Depends(get_current_user)):
+    """Reconnect to MQTT broker"""
+    try:
+        await mqtt_service.disconnect()
+        await asyncio.sleep(1)
+        connected = await mqtt_service.connect()
+
+        return {
+            "success": connected,
+            "message": "MQTT reconnected successfully" if connected else "Failed to reconnect to MQTT broker",
+            "broker": f"{MQTT_BROKER}:{MQTT_PORT}"
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to reconnect MQTT: {str(e)}"
+        )
+
+async def verify_device_ownership(device_id: str, user_id: int, db: AsyncSession):
+    """Verify that device belongs to user"""
+    from sqlalchemy import select
+    result = await db.execute(select(Device).where(Device.device_id == device_id, Device.owner_id == user_id))
+    device = result.scalar_one_or_none()
+
+    if not device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found or not owned by user"
+        )
+    return device
+
+@app.post("/devices/{device_id}/scheduled")
+async def send_scheduled_command(
+    device_id: str,
+    command: ScheduledCommand,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Send scheduled content command to device"""
+    device = await verify_device_ownership(device_id, current_user.id, db)
+
+    success = await mqtt_service.send_scheduled_command(device_id, command)
+
+    if success:
+        return {
+            "message": f"Scheduled command sent to device {device_id}",
+            "device_name": device.device_name,
+            "command": command.dict(),
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to send scheduled command to device"
+        )
+
+@app.post("/devices/{device_id}/main")
+async def send_main_command(
+    device_id: str,
+    command: MainCommand,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Send main content command to device"""
+    device = await verify_device_ownership(device_id, current_user.id, db)
+
+    success = await mqtt_service.send_main_command(device_id, command)
+
+    if success:
+        return {
+            "message": f"Main command sent to device {device_id}",
+            "device_name": device.device_name,
+            "command": command.dict(),
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to send main command to device"
+        )
+
+@app.post("/devices/{device_id}/delete")
+async def send_delete_command(
+    device_id: str,
+    command: DeleteCommand,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Send delete command to device"""
+    device = await verify_device_ownership(device_id, current_user.id, db)
+
+    success = await mqtt_service.send_delete_command(device_id, command)
+
+    if success:
+        return {
+            "message": f"Delete command sent to device {device_id}",
+            "device_name": device.device_name,
+            "command": command.dict(),
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to send delete command to device"
+        )
+
+@app.post("/devices/{device_id}/reload")
+async def send_reload_command(
+    device_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Send reload command to device"""
+    device = await verify_device_ownership(device_id, current_user.id, db)
+
+    command = ReloadCommand()
+    success = await mqtt_service.send_reload_command(device_id, command)
+
+    if success:
+        return {
+            "message": f"Reload command sent to device {device_id}",
+            "device_name": device.device_name,
+            "command": command.dict(),
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to send reload command to device"
+        )
+
+@app.post("/devices/{device_id}/status")
+async def request_device_status(
+    device_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Request device status"""
+    device = await verify_device_ownership(device_id, current_user.id, db)
+
+    command = DeviceStatusCommand()
+    success = await mqtt_service.send_device_status_command(device_id, command)
+
+    if success:
+        return {
+            "message": f"Device status request sent to device {device_id}",
+            "device_name": device.device_name,
+            "command": command.dict(),
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to request device status"
+        )
+
+@app.post("/mqtt/broadcast/{topic_suffix}")
+async def broadcast_message_to_topic(
+    topic_suffix: str,
+    message: dict,
+    current_user: User = Depends(get_current_user)
+):
+    """Broadcast a custom message to a specific MQTT topic"""
+
+    if not mqtt_service.connected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="MQTT service not connected"
+        )
+
+    # Construct full topic
+    full_topic = f"catiline/{topic_suffix}"
+
+    try:
+        message_with_metadata = {
+            **message,
+            "sender": current_user.email,
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+        result = mqtt_service.client.publish(full_topic, json.dumps(message_with_metadata), qos=1)
+
+        if result.rc == mqtt.MQTT_ERR_SUCCESS:
+            return {
+                "success": True,
+                "message": "Message broadcasted successfully",
+                "topic": full_topic,
+                "payload": message_with_metadata
+            }
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to broadcast message, error code: {result.rc}"
+            )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to broadcast message: {str(e)}"
+        )
