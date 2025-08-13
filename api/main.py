@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Optional, List, Dict, Any
 import json
 import secrets
 import urllib.parse
@@ -133,6 +133,82 @@ class Advertisement(Base):
 
     # Relationship to user
     user = relationship("User")
+
+class MarketingCampaign(Base):
+    __tablename__ = "marketing_campaigns"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    name = Column(String, nullable=False)
+    description = Column(Text)
+    status = Column(String, default="draft")  # draft, active, paused, completed, failed
+    start_date = Column(TIMESTAMP(timezone=True))
+    end_date = Column(TIMESTAMP(timezone=True))
+    created_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    # Relationships
+    user = relationship("User")
+    campaign_advertisements = relationship("CampaignAdvertisement", back_populates="campaign")
+    campaign_devices = relationship("CampaignDevice", back_populates="campaign")
+
+class CampaignAdvertisement(Base):
+    __tablename__ = "campaign_advertisements"
+
+    id = Column(Integer, primary_key=True, index=True)
+    campaign_id = Column(Integer, ForeignKey("marketing_campaigns.id"), nullable=False)
+    advertisement_id = Column(Integer, ForeignKey("advertisements.id"), nullable=False)
+    play_type = Column(String, nullable=False)  # 'main' or 'scheduled'
+    scheduled_start = Column(TIMESTAMP(timezone=True))
+    scheduled_end = Column(TIMESTAMP(timezone=True))
+    priority = Column(Integer, default=1)
+    created_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    # Relationships
+    campaign = relationship("MarketingCampaign", back_populates="campaign_advertisements")
+    advertisement = relationship("Advertisement")
+
+class CampaignDevice(Base):
+    __tablename__ = "campaign_devices"
+
+    id = Column(Integer, primary_key=True, index=True)
+    campaign_id = Column(Integer, ForeignKey("marketing_campaigns.id"), nullable=False)
+    device_id = Column(Integer, ForeignKey("devices.id"), nullable=False)
+    deployment_status = Column(String, default="pending")  # pending, deployed, failed, acknowledged
+    deployed_at = Column(TIMESTAMP(timezone=True))
+    last_response = Column(Text)  # JSON string of last device response
+    created_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    # Relationships
+    campaign = relationship("MarketingCampaign", back_populates="campaign_devices")
+    device = relationship("Device")
+
+class DeviceTag(Base):
+    __tablename__ = "device_tags"
+
+    id = Column(Integer, primary_key=True, index=True)
+    device_id = Column(Integer, ForeignKey("devices.id"), nullable=False)
+    tag_name = Column(String, nullable=False)
+    tag_value = Column(String, nullable=False)
+    created_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    # Relationship
+    device = relationship("Device")
+
+class DeviceResponse(Base):
+    __tablename__ = "device_responses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    device_id = Column(Integer, ForeignKey("devices.id"), nullable=False)
+    command_type = Column(String, nullable=False)  # scheduled, main, delete, reload, status
+    response_data = Column(Text, nullable=False)  # JSON string
+    campaign_id = Column(Integer, ForeignKey("marketing_campaigns.id"))  # Optional link to campaign
+    timestamp = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    # Relationships
+    device = relationship("Device")
+    campaign = relationship("MarketingCampaign")
 
 # Pydantic models
 class UserLogin(BaseModel):
@@ -323,6 +399,79 @@ class DeviceStatusResponse(BaseModel):
     USBDevices: list[USBDevice]
     Peripherals: Peripherals
 
+# Marketing Campaign Pydantic Models
+class CampaignCreate(BaseModel):
+    name: str
+    description: Optional[str] = None
+    start_date: Optional[datetime] = None
+    end_date: Optional[datetime] = None
+
+class CampaignUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    status: Optional[str] = None
+    start_date: Optional[datetime] = None
+    end_date: Optional[datetime] = None
+
+class CampaignResponse(BaseModel):
+    id: int
+    name: str
+    description: Optional[str]
+    status: str
+    start_date: Optional[datetime]
+    end_date: Optional[datetime]
+    created_at: datetime
+    updated_at: datetime
+
+class DeviceSelectionCriteria(BaseModel):
+    device_ids: List[int] = []
+    tag_filters: Dict[str, str] = {}  # {"location": "store1", "type": "display"}
+    include_all: bool = False
+
+class CampaignAdvertisementLink(BaseModel):
+    advertisement_id: int
+    play_type: str  # 'main' or 'scheduled'
+    scheduled_start: Optional[datetime] = None
+    scheduled_end: Optional[datetime] = None
+    priority: int = 1
+
+class CampaignDeploymentRequest(BaseModel):
+    campaign_id: int
+    device_selection: DeviceSelectionCriteria
+    advertisements: List[CampaignAdvertisementLink]
+    force_redeploy: bool = False
+
+class DeviceTagCreate(BaseModel):
+    tag_name: str
+    tag_value: str
+
+class DeviceTagResponse(BaseModel):
+    id: int
+    device_id: int
+    tag_name: str
+    tag_value: str
+    created_at: datetime
+
+class CampaignDeviceStatus(BaseModel):
+    device_id: int
+    device_name: str
+    deployment_status: str
+    deployed_at: Optional[datetime]
+    last_response: Optional[str]
+
+class CampaignDetailResponse(BaseModel):
+    id: int
+    name: str
+    description: Optional[str]
+    status: str
+    start_date: Optional[datetime]
+    end_date: Optional[datetime]
+    created_at: datetime
+    updated_at: datetime
+    advertisements: List[Dict[str, Any]] = []
+    devices: List[CampaignDeviceStatus] = []
+    deployment_stats: Dict[str, int] = {}
+
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer()
@@ -442,12 +591,44 @@ class MQTTService:
             action = response_data.get("Action", "Unknown")
             self.logger.info(f"Device {device_id} response for action '{action}': {response_data}")
 
-            # Store response for retrieval by API endpoints
-            # You could store this in Redis, database, or in-memory cache
-            # For now, just log it
+            # Store response in database
+            asyncio.create_task(self._store_device_response(device_id, action, payload))
 
         except json.JSONDecodeError:
             self.logger.error(f"Invalid JSON in device response message: {payload}")
+
+    async def _store_device_response(self, device_id: str, command_type: str, response_data: str):
+        """Store device response in database"""
+        try:
+            async with async_session() as db:
+                from sqlalchemy import select
+
+                # Find device by device_id
+                result = await db.execute(select(Device).where(Device.device_id == device_id))
+                device = result.scalar_one_or_none()
+
+                if device:
+                    # Store response
+                    device_response = DeviceResponse(
+                        device_id=device.id,
+                        command_type=command_type.lower(),
+                        response_data=response_data
+                    )
+                    db.add(device_response)
+
+                    # Update campaign device status if this is an acknowledgment
+                    if command_type.startswith("Acknowledge"):
+                        await db.execute(
+                            f"UPDATE campaign_devices SET deployment_status = 'acknowledged', last_response = '{response_data}' WHERE device_id = {device.id} AND deployment_status = 'deployed'"
+                        )
+
+                    await db.commit()
+                    self.logger.info(f"Stored response for device {device_id}")
+                else:
+                    self.logger.warning(f"Device {device_id} not found in database")
+
+        except Exception as e:
+            self.logger.error(f"Error storing device response: {e}")
 
     async def send_scheduled_command(self, device_id: str, command: ScheduledCommand):
         """Send scheduled command to device"""
@@ -744,6 +925,250 @@ async def upload_to_google_drive(file_content: bytes, filename: str, access_toke
             'file_info': file_info,
             'file_details': file_details if file_details_response.status_code == 200 else None
         }
+
+# Marketing Campaign CRUD operations
+async def create_campaign(db: AsyncSession, campaign_data: CampaignCreate, user_id: int):
+    """Create a new marketing campaign"""
+    db_campaign = MarketingCampaign(
+        user_id=user_id,
+        name=campaign_data.name,
+        description=campaign_data.description,
+        start_date=campaign_data.start_date,
+        end_date=campaign_data.end_date
+    )
+    db.add(db_campaign)
+    try:
+        await db.commit()
+        await db.refresh(db_campaign)
+        return db_campaign
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Failed to create campaign"
+        )
+
+async def get_user_campaigns(db: AsyncSession, user_id: int):
+    """Get all campaigns for a user"""
+    from sqlalchemy import select
+    result = await db.execute(select(MarketingCampaign).where(MarketingCampaign.user_id == user_id).order_by(MarketingCampaign.created_at.desc()))
+    return result.scalars().all()
+
+async def get_campaign_by_id(db: AsyncSession, campaign_id: int, user_id: int):
+    """Get campaign by ID for specific user"""
+    from sqlalchemy import select
+    result = await db.execute(select(MarketingCampaign).where(MarketingCampaign.id == campaign_id, MarketingCampaign.user_id == user_id))
+    return result.scalar_one_or_none()
+
+async def get_devices_by_selection_criteria(db: AsyncSession, criteria: DeviceSelectionCriteria, user_id: int):
+    """Get devices based on selection criteria"""
+    from sqlalchemy import select, and_
+
+    if criteria.include_all:
+        # Get all user devices
+        result = await db.execute(select(Device).where(Device.owner_id == user_id))
+        return result.scalars().all()
+
+    selected_devices = []
+
+    # Get devices by IDs
+    if criteria.device_ids:
+        result = await db.execute(
+            select(Device).where(
+                and_(Device.id.in_(criteria.device_ids), Device.owner_id == user_id)
+            )
+        )
+        selected_devices.extend(result.scalars().all())
+
+    # Get devices by tag filters
+    if criteria.tag_filters:
+        for tag_name, tag_value in criteria.tag_filters.items():
+            result = await db.execute(
+                select(Device).join(DeviceTag).where(
+                    and_(
+                        DeviceTag.tag_name == tag_name,
+                        DeviceTag.tag_value == tag_value,
+                        Device.owner_id == user_id
+                    )
+                )
+            )
+            tagged_devices = result.scalars().all()
+            selected_devices.extend(tagged_devices)
+
+    # Remove duplicates
+    unique_devices = {device.id: device for device in selected_devices}
+    return list(unique_devices.values())
+
+async def deploy_campaign_to_devices(db: AsyncSession, campaign_id: int, devices: List[Device], advertisements: List[CampaignAdvertisementLink]):
+    """Deploy campaign to selected devices"""
+    from sqlalchemy import select
+
+    # Clear existing campaign devices
+    await db.execute(
+        select(CampaignDevice).where(CampaignDevice.campaign_id == campaign_id)
+    )
+
+    # Add new campaign devices
+    for device in devices:
+        campaign_device = CampaignDevice(
+            campaign_id=campaign_id,
+            device_id=device.id,
+            deployment_status="pending"
+        )
+        db.add(campaign_device)
+
+    # Clear existing campaign advertisements
+    await db.execute(
+        select(CampaignAdvertisement).where(CampaignAdvertisement.campaign_id == campaign_id)
+    )
+
+    # Add new campaign advertisements
+    for ad_link in advertisements:
+        campaign_ad = CampaignAdvertisement(
+            campaign_id=campaign_id,
+            advertisement_id=ad_link.advertisement_id,
+            play_type=ad_link.play_type,
+            scheduled_start=ad_link.scheduled_start,
+            scheduled_end=ad_link.scheduled_end,
+            priority=ad_link.priority
+        )
+        db.add(campaign_ad)
+
+    await db.commit()
+    return True
+
+async def send_campaign_commands_to_devices(campaign_id: int, devices: List[Device], advertisements: List[CampaignAdvertisementLink], db: AsyncSession):
+    """Send MQTT commands to devices for campaign deployment"""
+    from sqlalchemy import select
+
+    deployment_results = []
+
+    for device in devices:
+        device_results = {"device_id": device.device_id, "device_name": device.device_name, "commands": []}
+
+        for ad_link in advertisements:
+            # Get advertisement details
+            result = await db.execute(select(Advertisement).where(Advertisement.id == ad_link.advertisement_id))
+            advertisement = result.scalar_one_or_none()
+
+            if not advertisement:
+                continue
+
+            try:
+                if ad_link.play_type == "scheduled":
+                    # Create scheduled command
+                    booked_slots = []
+                    if ad_link.scheduled_start and ad_link.scheduled_end:
+                        booked_slots.append({
+                            "StartDate": ad_link.scheduled_start.strftime("%Y-%m-%d"),
+                            "StartTime": ad_link.scheduled_start.strftime("%H:%M"),
+                            "StopDate": ad_link.scheduled_end.strftime("%Y-%m-%d"),
+                            "StopTime": ad_link.scheduled_end.strftime("%H:%M")
+                        })
+
+                    command = ScheduledCommand(
+                        ContentType="video/mp4",
+                        AdUrl=advertisement.public_share_link,
+                        AdName=advertisement.title.replace(" ", "_").lower(),
+                        BookedSlots=booked_slots
+                    )
+
+                    success = await mqtt_service.send_scheduled_command(device.device_id, command)
+
+                elif ad_link.play_type == "main":
+                    # Create main command
+                    command = MainCommand(
+                        ContentType="video/mp4",
+                        AdUrl=advertisement.public_share_link,
+                        FileName=advertisement.title.replace(" ", "_").lower()
+                    )
+
+                    success = await mqtt_service.send_main_command(device.device_id, command)
+
+                device_results["commands"].append({
+                    "advertisement_id": advertisement.id,
+                    "advertisement_title": advertisement.title,
+                    "play_type": ad_link.play_type,
+                    "success": success,
+                    "command_sent": command.dict() if success else None
+                })
+
+                # Update deployment status
+                if success:
+                    await db.execute(
+                        f"UPDATE campaign_devices SET deployment_status = 'deployed', deployed_at = NOW() WHERE campaign_id = {campaign_id} AND device_id = {device.id}"
+                    )
+                else:
+                    await db.execute(
+                        f"UPDATE campaign_devices SET deployment_status = 'failed' WHERE campaign_id = {campaign_id} AND device_id = {device.id}"
+                    )
+
+            except Exception as e:
+                device_results["commands"].append({
+                    "advertisement_id": ad_link.advertisement_id,
+                    "play_type": ad_link.play_type,
+                    "success": False,
+                    "error": str(e)
+                })
+
+        deployment_results.append(device_results)
+
+    await db.commit()
+    return deployment_results
+
+# Device Tag Management
+async def add_device_tag(db: AsyncSession, device_id: int, tag_data: DeviceTagCreate, user_id: int):
+    """Add a tag to a device"""
+    from sqlalchemy import select
+
+    # Verify device ownership
+    device = await get_device_by_id(db, device_id, user_id)
+    if not device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found"
+        )
+
+    # Check if tag already exists
+    result = await db.execute(
+        select(DeviceTag).where(
+            DeviceTag.device_id == device_id,
+            DeviceTag.tag_name == tag_data.tag_name
+        )
+    )
+    existing_tag = result.scalar_one_or_none()
+
+    if existing_tag:
+        # Update existing tag
+        existing_tag.tag_value = tag_data.tag_value
+        await db.commit()
+        return existing_tag
+    else:
+        # Create new tag
+        device_tag = DeviceTag(
+            device_id=device_id,
+            tag_name=tag_data.tag_name,
+            tag_value=tag_data.tag_value
+        )
+        db.add(device_tag)
+        await db.commit()
+        await db.refresh(device_tag)
+        return device_tag
+
+async def get_device_tags(db: AsyncSession, device_id: int, user_id: int):
+    """Get all tags for a device"""
+    from sqlalchemy import select
+
+    # Verify device ownership
+    device = await get_device_by_id(db, device_id, user_id)
+    if not device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found"
+        )
+
+    result = await db.execute(select(DeviceTag).where(DeviceTag.device_id == device_id))
+    return result.scalars().all()
 
 # Device CRUD operations
 async def create_device(db: AsyncSession, device_data: DeviceCreate, owner_id: int):
@@ -1499,6 +1924,313 @@ async def request_device_status(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to request device status"
         )
+
+# Marketing Campaign Endpoints
+@app.post("/campaigns", response_model=CampaignResponse)
+async def create_marketing_campaign(
+    campaign_data: CampaignCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Create a new marketing campaign"""
+    campaign = await create_campaign(db, campaign_data, current_user.id)
+    return CampaignResponse(
+        id=campaign.id,
+        name=campaign.name,
+        description=campaign.description,
+        status=campaign.status,
+        start_date=campaign.start_date,
+        end_date=campaign.end_date,
+        created_at=campaign.created_at,
+        updated_at=campaign.updated_at
+    )
+
+@app.get("/campaigns", response_model=List[CampaignResponse])
+async def get_campaigns(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Get all campaigns for the authenticated user"""
+    campaigns = await get_user_campaigns(db, current_user.id)
+    return [
+        CampaignResponse(
+            id=campaign.id,
+            name=campaign.name,
+            description=campaign.description,
+            status=campaign.status,
+            start_date=campaign.start_date,
+            end_date=campaign.end_date,
+            created_at=campaign.created_at,
+            updated_at=campaign.updated_at
+        )
+        for campaign in campaigns
+    ]
+
+@app.get("/campaigns/{campaign_id}", response_model=CampaignDetailResponse)
+async def get_campaign_details(
+    campaign_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Get detailed campaign information including devices and advertisements"""
+    from sqlalchemy import select
+
+    campaign = await get_campaign_by_id(db, campaign_id, current_user.id)
+    if not campaign:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Campaign not found"
+        )
+
+    # Get campaign advertisements
+    ad_result = await db.execute(
+        select(CampaignAdvertisement, Advertisement).join(Advertisement).where(
+            CampaignAdvertisement.campaign_id == campaign_id
+        )
+    )
+    campaign_ads = ad_result.all()
+
+    # Get campaign devices
+    device_result = await db.execute(
+        select(CampaignDevice, Device).join(Device).where(
+            CampaignDevice.campaign_id == campaign_id
+        )
+    )
+    campaign_devices = device_result.all()
+
+    # Build response
+    advertisements = []
+    for camp_ad, ad in campaign_ads:
+        advertisements.append({
+            "id": ad.id,
+            "title": ad.title,
+            "play_type": camp_ad.play_type,
+            "scheduled_start": camp_ad.scheduled_start,
+            "scheduled_end": camp_ad.scheduled_end,
+            "priority": camp_ad.priority
+        })
+
+    devices = []
+    deployment_stats = {"pending": 0, "deployed": 0, "failed": 0, "acknowledged": 0}
+    for camp_device, device in campaign_devices:
+        devices.append(CampaignDeviceStatus(
+            device_id=device.id,
+            device_name=device.device_name,
+            deployment_status=camp_device.deployment_status,
+            deployed_at=camp_device.deployed_at,
+            last_response=camp_device.last_response
+        ))
+        deployment_stats[camp_device.deployment_status] = deployment_stats.get(camp_device.deployment_status, 0) + 1
+
+    return CampaignDetailResponse(
+        id=campaign.id,
+        name=campaign.name,
+        description=campaign.description,
+        status=campaign.status,
+        start_date=campaign.start_date,
+        end_date=campaign.end_date,
+        created_at=campaign.created_at,
+        updated_at=campaign.updated_at,
+        advertisements=advertisements,
+        devices=devices,
+        deployment_stats=deployment_stats
+    )
+
+@app.post("/campaigns/{campaign_id}/deploy")
+async def deploy_campaign(
+    campaign_id: int,
+    deployment_request: CampaignDeploymentRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Deploy a marketing campaign to selected devices"""
+    campaign = await get_campaign_by_id(db, campaign_id, current_user.id)
+    if not campaign:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Campaign not found"
+        )
+
+    # Get selected devices
+    selected_devices = await get_devices_by_selection_criteria(
+        db, deployment_request.device_selection, current_user.id
+    )
+
+    if not selected_devices:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No devices selected for deployment"
+        )
+
+    # Deploy campaign to devices
+    await deploy_campaign_to_devices(db, campaign_id, selected_devices, deployment_request.advertisements)
+
+    # Update campaign status
+    campaign.status = "active"
+    campaign.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+
+    # Send MQTT commands to devices (this will be implemented in the deployment engine)
+    deployment_results = await send_campaign_commands_to_devices(
+        campaign_id, selected_devices, deployment_request.advertisements, db
+    )
+
+    return {
+        "message": f"Campaign deployed to {len(selected_devices)} devices",
+        "campaign_id": campaign_id,
+        "devices_count": len(selected_devices),
+        "deployment_results": deployment_results,
+        "timestamp": datetime.now(timezone.utc).isoformat()
+    }
+
+# Device Tag Endpoints
+@app.post("/devices/{device_id}/tags", response_model=DeviceTagResponse)
+async def add_tag_to_device(
+    device_id: int,
+    tag_data: DeviceTagCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Add a tag to a device"""
+    device_tag = await add_device_tag(db, device_id, tag_data, current_user.id)
+    return DeviceTagResponse(
+        id=device_tag.id,
+        device_id=device_tag.device_id,
+        tag_name=device_tag.tag_name,
+        tag_value=device_tag.tag_value,
+        created_at=device_tag.created_at
+    )
+
+@app.get("/devices/{device_id}/tags", response_model=List[DeviceTagResponse])
+async def get_device_tags_endpoint(
+    device_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Get all tags for a device"""
+    tags = await get_device_tags(db, device_id, current_user.id)
+    return [
+        DeviceTagResponse(
+            id=tag.id,
+            device_id=tag.device_id,
+            tag_name=tag.tag_name,
+            tag_value=tag.tag_value,
+            created_at=tag.created_at
+        )
+        for tag in tags
+    ]
+
+@app.delete("/devices/{device_id}/tags/{tag_id}")
+async def delete_device_tag(
+    device_id: int,
+    tag_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Delete a device tag"""
+    from sqlalchemy import select
+
+    # Verify device ownership
+    device = await get_device_by_id(db, device_id, current_user.id)
+    if not device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found"
+        )
+
+    # Get and delete tag
+    result = await db.execute(
+        select(DeviceTag).where(
+            DeviceTag.id == tag_id,
+            DeviceTag.device_id == device_id
+        )
+    )
+    tag = result.scalar_one_or_none()
+
+    if not tag:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tag not found"
+        )
+
+    await db.delete(tag)
+    await db.commit()
+    return {"message": "Tag deleted successfully"}
+
+# Device Response Endpoints
+@app.get("/devices/{device_id}/responses")
+async def get_device_responses(
+    device_id: int,
+    limit: int = 50,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Get recent responses from a device"""
+    from sqlalchemy import select
+
+    # Verify device ownership
+    device = await get_device_by_id(db, device_id, current_user.id)
+    if not device:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Device not found"
+        )
+
+    # Get device responses
+    result = await db.execute(
+        select(DeviceResponse).where(
+            DeviceResponse.device_id == device_id
+        ).order_by(DeviceResponse.timestamp.desc()).limit(limit)
+    )
+    responses = result.scalars().all()
+
+    return [
+        {
+            "id": response.id,
+            "command_type": response.command_type,
+            "response_data": json.loads(response.response_data),
+            "campaign_id": response.campaign_id,
+            "timestamp": response.timestamp
+        }
+        for response in responses
+    ]
+
+@app.get("/campaigns/{campaign_id}/responses")
+async def get_campaign_responses(
+    campaign_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Get all device responses for a campaign"""
+    from sqlalchemy import select
+
+    # Verify campaign ownership
+    campaign = await get_campaign_by_id(db, campaign_id, current_user.id)
+    if not campaign:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Campaign not found"
+        )
+
+    # Get campaign responses
+    result = await db.execute(
+        select(DeviceResponse, Device).join(Device).where(
+            DeviceResponse.campaign_id == campaign_id
+        ).order_by(DeviceResponse.timestamp.desc())
+    )
+    responses = result.all()
+
+    return [
+        {
+            "id": response.id,
+            "device_id": device.id,
+            "device_name": device.device_name,
+            "command_type": response.command_type,
+            "response_data": json.loads(response.response_data),
+            "timestamp": response.timestamp
+        }
+        for response, device in responses
+    ]
 
 @app.post("/mqtt/broadcast/{topic_suffix}")
 async def broadcast_message_to_topic(

@@ -16,7 +16,8 @@ import {
   User,
   CreditCard,
   Sparkles,
-  Monitor
+  Monitor,
+  Target
 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import {
@@ -69,6 +70,11 @@ const menuItems = [
     title: "Advertisements",
     icon: Monitor,
     url: "/advertisements",
+  },
+  {
+    title: "Marketing Campaigns",
+    icon: Target,
+    url: "/campaigns",
   },
   {
     title: "Analytics",
