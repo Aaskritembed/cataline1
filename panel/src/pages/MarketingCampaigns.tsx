@@ -75,6 +75,42 @@ const MarketingCampaigns = () => {
     fetchCampaigns()
   }, [])
 
+  // Delete campaign
+  const handleDeleteCampaign = async (campaignId: number, campaignName: string) => {
+    if (!confirm(`Are you sure you want to delete "${campaignName}"? This will also delete all associated advertisements and device deployments. This action cannot be undone.`)) {
+      return
+    }
+
+    try {
+      const token = localStorage.getItem('user_access_token')
+      if (!token) {
+        navigate('/login')
+        return
+      }
+
+      await axios.delete(`${import.meta.env.VITE_API_BASE_URL}/campaigns/${campaignId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+
+      // Remove from local state
+      setCampaigns(prev => prev.filter(campaign => campaign.id !== campaignId))
+
+      // Show success message (you can replace with a toast notification)
+      alert('Campaign deleted successfully!')
+
+    } catch (error: any) {
+      console.error('Failed to delete campaign:', error)
+      if (error.response?.status === 401) {
+        localStorage.removeItem('user_access_token')
+        localStorage.removeItem('user_refresh_token')
+        navigate('/login')
+      } else {
+        const errorMessage = error.response?.data?.detail || 'Failed to delete campaign'
+        alert(`Error: ${errorMessage}`)
+      }
+    }
+  }
+
   // Helper function to format date
   const formatDate = (dateString?: string) => {
     if (!dateString) return 'Not set'
@@ -272,7 +308,12 @@ const MarketingCampaigns = () => {
                       Edit
                     </Button>
                   </div>
-                  <Button size="sm" variant="outline" className="text-red-500 hover:text-red-600">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-red-500 hover:text-red-600"
+                    onClick={() => handleDeleteCampaign(campaign.id, campaign.name)}
+                  >
                     <Trash2 className="w-3 h-3" />
                   </Button>
                 </div>

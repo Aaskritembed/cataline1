@@ -237,7 +237,7 @@ class DeviceCreate(BaseModel):
     unique_identity: str
     description: str
 
-class DeviceResponse(BaseModel):
+class DeviceResponseSchema(BaseModel):
     id: int
     device_id: str
     device_name: str
@@ -510,27 +510,37 @@ class MQTTService:
     async def connect(self):
         """Connect to MQTT broker"""
         try:
-            self.client = mqtt.Client(client_id=MQTT_CLIENT_ID)
+            self.client = mqtt.Client(client_id=MQTT_CLIENT_ID, protocol=mqtt.MQTTv311)
             self.client.on_connect = self._on_connect
             self.client.on_disconnect = self._on_disconnect
             self.client.on_message = self._on_message
             self.client.on_publish = self._on_publish
 
-            # Connect to broker
-            self.client.connect(MQTT_BROKER, MQTT_PORT, MQTT_KEEPALIVE)
+            # Set connection timeout
+            self.client.socket_timeout = 10
+
+            self.logger.info(f"Attempting to connect to MQTT broker {MQTT_BROKER}:{MQTT_PORT}")
+
+            # Connect to broker (non-blocking)
+            result = self.client.connect_async(MQTT_BROKER, MQTT_PORT, MQTT_KEEPALIVE)
             self.client.loop_start()
 
-            # Wait for connection
-            await asyncio.sleep(1)
+            # Wait for connection with timeout
+            max_wait = 10  # seconds
+            wait_time = 0
+            while not self.connected and wait_time < max_wait:
+                await asyncio.sleep(0.5)
+                wait_time += 0.5
 
             if self.connected:
-                self.logger.info(f"Connected to MQTT broker {MQTT_BROKER}:{MQTT_PORT}")
+                self.logger.info(f"Successfully connected to MQTT broker {MQTT_BROKER}:{MQTT_PORT}")
                 # Subscribe to device status updates and responses
                 self.client.subscribe(MQTT_TOPIC_DEVICE_STATUS)
                 self.client.subscribe(MQTT_TOPIC_DEVICE_RESPONSE_WILDCARD)
+                self.logger.info("Subscribed to device topics")
                 return True
             else:
-                self.logger.error("Failed to connect to MQTT broker")
+                self.logger.error(f"Failed to connect to MQTT broker {MQTT_BROKER}:{MQTT_PORT} within {max_wait} seconds")
                 return False
 
         except Exception as e:
@@ -544,7 +554,15 @@ class MQTTService:
             self.logger.info("MQTT client connected successfully")
         else:
             self.connected = False
-            self.logger.error(f"MQTT connection failed with code {rc}")
+            error_messages = {
+                1: "Connection refused - incorrect protocol version",
+                2: "Connection refused - invalid client identifier",
+                3: "Connection refused - server unavailable",
+                4: "Connection refused - bad username or password",
+                5: "Connection refused - not authorised"
+            }
+            error_msg = error_messages.get(rc, f"Unknown error code {rc}")
+            self.logger.error(f"MQTT connection failed: {error_msg}")
 
     def _on_disconnect(self, client, userdata, rc):
         """Callback for when the client disconnects from the server"""
@@ -591,44 +609,80 @@ class MQTTService:
             action = response_data.get("Action", "Unknown")
             self.logger.info(f"Device {device_id} response for action '{action}': {response_data}")
 
-            # Store response in database
-            asyncio.create_task(self._store_device_response(device_id, action, payload))
+            # Store response in database using synchronous approach
+            import threading
+
+            def store_response():
+                try:
+                    # Create a new event loop for this thread
+                    import asyncio
+                    loop = asyncio.new_event_loop()
+                    asyncio.set_event_loop(loop)
+
+                    # Create a new database session for this thread
+                    from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+                    from sqlalchemy.orm import sessionmaker
+
+                    engine = create_async_engine(POSTGRES_URI)
+                    async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+                    async def store_in_db():
+                        async with async_session() as session:
+                            await self._store_device_response_with_session(session, device_id, action, payload)
+
+                    loop.run_until_complete(store_in_db())
+                    loop.close()
+
+                except Exception as e:
+                    self.logger.error(f"Error storing device response: {e}")
+
+            # Run in separate thread
+            thread = threading.Thread(target=store_response)
+            thread.daemon = True
+            thread.start()
 
         except json.JSONDecodeError:
             self.logger.error(f"Invalid JSON in device response message: {payload}")
+        except Exception as e:
+            self.logger.error(f"Error handling device response: {e}")
 
     async def _store_device_response(self, device_id: str, command_type: str, response_data: str):
         """Store device response in database"""
         try:
             async with async_session() as db:
-                from sqlalchemy import select
-
-                # Find device by device_id
-                result = await db.execute(select(Device).where(Device.device_id == device_id))
-                device = result.scalar_one_or_none()
-
-                if device:
-                    # Store response
-                    device_response = DeviceResponse(
-                        device_id=device.id,
-                        command_type=command_type.lower(),
-                        response_data=response_data
-                    )
-                    db.add(device_response)
-
-                    # Update campaign device status if this is an acknowledgment
-                    if command_type.startswith("Acknowledge"):
-                        await db.execute(
-                            f"UPDATE campaign_devices SET deployment_status = 'acknowledged', last_response = '{response_data}' WHERE device_id = {device.id} AND deployment_status = 'deployed'"
-                        )
-
-                    await db.commit()
-                    self.logger.info(f"Stored response for device {device_id}")
-                else:
-                    self.logger.warning(f"Device {device_id} not found in database")
-
+                await self._store_device_response_with_session(db, device_id, command_type, response_data)
         except Exception as e:
             self.logger.error(f"Error storing device response: {e}")
+
+    async def _store_device_response_with_session(self, db, device_id: str, command_type: str, response_data: str):
+        """Store device response in database with provided session"""
+        from sqlalchemy import select, text
+
+        # Find device by device_id
+        result = await db.execute(select(Device).where(Device.device_id == device_id))
+        device = result.scalar_one_or_none()
+
+        if device:
+            # Store response
+            device_response = DeviceResponse(
+                device_id=device.id,
+                command_type=command_type.lower(),
+                response_data=response_data
+            )
+            db.add(device_response)
+
+            # Update campaign device status if this is an acknowledgment
+            if command_type.startswith("Acknowledge"):
+                # Update to acknowledged regardless of current status (pending, deployed, etc.)
+                await db.execute(
+                    text("UPDATE campaign_devices SET deployment_status = 'acknowledged', last_response = :response_data, deployed_at = NOW() WHERE device_id = :device_id"),
+                    {"response_data": response_data, "device_id": device.id}
+                )
+
+            await db.commit()
+            self.logger.info(f"Stored response for device {device_id}")
+        else:
+            self.logger.warning(f"Device {device_id} not found in database")
 
     async def send_scheduled_command(self, device_id: str, command: ScheduledCommand):
         """Send scheduled command to device"""
@@ -679,6 +733,32 @@ class MQTTService:
             self.client.disconnect()
             self.connected = False
             self.logger.info("MQTT client disconnected")
+
+    async def test_connection(self):
+        """Test MQTT broker connectivity"""
+        try:
+            import socket
+
+            # Test basic network connectivity
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(5)
+            result = sock.connect_ex((MQTT_BROKER, MQTT_PORT))
+            sock.close()
+
+            if result == 0:
+                self.logger.info(f"Network connectivity to {MQTT_BROKER}:{MQTT_PORT} is OK")
+                return True
+            else:
+                self.logger.error(f"Cannot reach {MQTT_BROKER}:{MQTT_PORT} - network connectivity issue")
+                return False
+
+        except Exception as e:
+            self.logger.error(f"Connection test failed: {e}")
+            return False
+
+    def is_connected(self):
+        """Check if MQTT client is connected"""
+        return self.connected and self.client and self.client.is_connected()
 
 # Global MQTT service instance
 mqtt_service = MQTTService()
@@ -1251,11 +1331,27 @@ async def startup_event():
             print("Created test user: admin@iotdevices.com / iotadmin123")
 
     # Initialize MQTT connection
-    mqtt_connected = await mqtt_service.connect()
-    if mqtt_connected:
-        print(f"MQTT service connected to {MQTT_BROKER}:{MQTT_PORT}")
+    print(f"Initializing MQTT connection to {MQTT_BROKER}:{MQTT_PORT}...")
+
+    # Test network connectivity first
+    network_ok = await mqtt_service.test_connection()
+    if not network_ok:
+        print(f"❌ Network connectivity test failed for {MQTT_BROKER}:{MQTT_PORT}")
+        print("   - Check your internet connection")
+        print("   - Verify firewall settings allow outbound connections on port 1883")
+        print("   - Try using a different MQTT broker")
     else:
-        print(f"Warning: Failed to connect to MQTT broker {MQTT_BROKER}:{MQTT_PORT}")
+        print(f"✅ Network connectivity to {MQTT_BROKER}:{MQTT_PORT} is OK")
+
+        # Attempt MQTT connection
+        mqtt_connected = await mqtt_service.connect()
+        if mqtt_connected:
+            print(f"✅ MQTT service connected successfully to {MQTT_BROKER}:{MQTT_PORT}")
+        else:
+            print(f"❌ Failed to establish MQTT connection to {MQTT_BROKER}:{MQTT_PORT}")
+            print("   - The broker might be temporarily unavailable")
+            print("   - Try using a different MQTT broker (e.g., test.mosquitto.org)")
+            print("   - MQTT functionality will be disabled until connection is restored")
 
 @app.on_event("shutdown")
 async def shutdown_event():
@@ -1333,7 +1429,7 @@ async def get_me(current_user: User = Depends(get_current_user)):
     )
 
 # Device endpoints
-@app.post("/devices", response_model=DeviceResponse)
+@app.post("/devices", response_model=DeviceResponseSchema)
 async def add_device(
     device_data: DeviceCreate,
     db: AsyncSession = Depends(get_db),
@@ -1341,7 +1437,7 @@ async def add_device(
 ):
     """Add a new device for the authenticated user"""
     device = await create_device(db, device_data, current_user.id)
-    return DeviceResponse(
+    return DeviceResponseSchema(
         id=device.id,
         device_id=device.device_id,
         device_name=device.device_name,
@@ -1353,7 +1449,7 @@ async def add_device(
         updated_at=device.updated_at
     )
 
-@app.get("/devices", response_model=list[DeviceResponse])
+@app.get("/devices", response_model=list[DeviceResponseSchema])
 async def get_devices(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
@@ -1361,7 +1457,7 @@ async def get_devices(
     """Get all devices for the authenticated user"""
     devices = await get_user_devices(db, current_user.id)
     return [
-        DeviceResponse(
+        DeviceResponseSchema(
             id=device.id,
             device_id=device.device_id,
             device_name=device.device_name,
@@ -1375,7 +1471,7 @@ async def get_devices(
         for device in devices
     ]
 
-@app.get("/devices/{device_id}", response_model=DeviceResponse)
+@app.get("/devices/{device_id}", response_model=DeviceResponseSchema)
 async def get_device(
     device_id: int,
     db: AsyncSession = Depends(get_db),
@@ -1389,7 +1485,7 @@ async def get_device(
             detail="Device not found"
         )
 
-    return DeviceResponse(
+    return DeviceResponseSchema(
         id=device.id,
         device_id=device.device_id,
         device_name=device.device_name,
@@ -1401,7 +1497,7 @@ async def get_device(
         updated_at=device.updated_at
     )
 
-@app.put("/devices/{device_id}", response_model=DeviceResponse)
+@app.put("/devices/{device_id}", response_model=DeviceResponseSchema)
 async def update_device(
     device_id: int,
     device_update: DeviceUpdate,
@@ -1429,7 +1525,7 @@ async def update_device(
     try:
         await db.commit()
         await db.refresh(device)
-        return DeviceResponse(
+        return DeviceResponseSchema(
             id=device.id,
             device_id=device.device_id,
             device_name=device.device_name,
@@ -1655,17 +1751,32 @@ async def delete_advertisement(
         )
 
     try:
-        # Optionally delete from Google Drive as well
-        # This would require additional API call to Google Drive
+        # First, delete all campaign_advertisements references
+        from sqlalchemy import select, delete
 
+        # Delete campaign advertisement links
+        campaign_ad_delete = delete(CampaignAdvertisement).where(
+            CampaignAdvertisement.advertisement_id == ad_id
+        )
+        await db.execute(campaign_ad_delete)
+
+        # Now delete the advertisement itself
         await db.delete(advertisement)
         await db.commit()
+
+        # Optionally delete from Google Drive as well
+        # This would require additional API call to Google Drive
+        # For now, we'll just delete from our database
+
         return {"message": "Advertisement deleted successfully"}
     except Exception as e:
         await db.rollback()
+        # Log the actual error for debugging
+        import logging
+        logging.error(f"Error deleting advertisement {ad_id}: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Failed to delete advertisement"
+            detail=f"Failed to delete advertisement: {str(e)}"
         )
 
 # IoT Device Endpoints (No Authentication Required)
@@ -2214,7 +2325,7 @@ async def get_campaign_responses(
 
     # Get campaign responses
     result = await db.execute(
-        select(DeviceResponse, Device).join(Device).where(
+        select(DeviceResponse).join(Device).where(
             DeviceResponse.campaign_id == campaign_id
         ).order_by(DeviceResponse.timestamp.desc())
     )
@@ -2223,14 +2334,68 @@ async def get_campaign_responses(
     return [
         {
             "id": response.id,
-            "device_id": device.id,
-            "device_name": device.device_name,
+            "device_id": response.device_id,
             "command_type": response.command_type,
             "response_data": json.loads(response.response_data),
             "timestamp": response.timestamp
         }
-        for response, device in responses
+        for response in responses
     ]
+
+@app.delete("/campaigns/{campaign_id}")
+async def delete_campaign(
+    campaign_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Delete a marketing campaign and all its related data"""
+    from sqlalchemy import select, delete
+
+    # Verify campaign ownership
+    campaign = await get_campaign_by_id(db, campaign_id, current_user.id)
+    if not campaign:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Campaign not found"
+        )
+
+    try:
+        # Delete related data in correct order to avoid foreign key violations
+        # Using text() for raw SQL to avoid SQLAlchemy model issues
+        from sqlalchemy import text
+
+        # 1. Delete device responses
+        await db.execute(
+            text("DELETE FROM device_responses WHERE campaign_id = :campaign_id"),
+            {"campaign_id": campaign_id}
+        )
+
+        # 2. Delete campaign devices
+        await db.execute(
+            text("DELETE FROM campaign_devices WHERE campaign_id = :campaign_id"),
+            {"campaign_id": campaign_id}
+        )
+
+        # 3. Delete campaign advertisements
+        await db.execute(
+            text("DELETE FROM campaign_advertisements WHERE campaign_id = :campaign_id"),
+            {"campaign_id": campaign_id}
+        )
+
+        # 4. Finally delete the campaign itself
+        await db.delete(campaign)
+        await db.commit()
+
+        return {"message": "Campaign deleted successfully"}
+
+    except Exception as e:
+        await db.rollback()
+        import logging
+        logging.error(f"Error deleting campaign {campaign_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Failed to delete campaign: {str(e)}"
+        )
 
 @app.post("/mqtt/broadcast/{topic_suffix}")
 async def broadcast_message_to_topic(
