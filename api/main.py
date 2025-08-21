@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Depends, status, UploadFile, File, F
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.responses import RedirectResponse
-from sqlalchemy import Column, Integer, String, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, ForeignKey, Text, update
 from sqlalchemy.dialects.postgresql import TIMESTAMP
 from sqlalchemy.orm import relationship
 from sqlalchemy.ext.declarative import declarative_base
@@ -54,6 +54,13 @@ MQTT_TOPIC_DEVICE_RESPONSE = "catiline/devices/{device_id}/response"
 MQTT_TOPIC_DEVICE_STATUS = "catiline/devices/+/status"
 MQTT_TOPIC_DEVICE_RESPONSE_WILDCARD = "catiline/devices/+/response"
 
+# Device Retry Configuration
+MAX_RETRY_ATTEMPTS = int(os.getenv("MAX_RETRY_ATTEMPTS", "5"))
+INITIAL_RETRY_DELAY_SECONDS = int(os.getenv("INITIAL_RETRY_DELAY_SECONDS", "30"))
+MAX_RETRY_DELAY_SECONDS = int(os.getenv("MAX_RETRY_DELAY_SECONDS", "3600"))  # 1 hour
+RETRY_BACKOFF_MULTIPLIER = float(os.getenv("RETRY_BACKOFF_MULTIPLIER", "2.0"))
+DEVICE_OFFLINE_TIMEOUT_SECONDS = int(os.getenv("DEVICE_OFFLINE_TIMEOUT_SECONDS", "300"))  # 5 minutes
+
 # Database setup - Aiven PostgreSQL
 POSTGRES_URI = os.getenv("POSTGRES_URI")
 DEBUG = os.getenv("DEBUG", "false").lower() == "true"
@@ -90,6 +97,8 @@ class Device(Base):
     unique_identity = Column(String, unique=True, nullable=False)  # MAC address, serial number, etc.
     description = Column(String, nullable=False)
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    status = Column(String, default="unknown")  # online, offline, unknown
+    last_seen = Column(TIMESTAMP(timezone=True))  # Last time device was seen online
     created_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -174,9 +183,12 @@ class CampaignDevice(Base):
     id = Column(Integer, primary_key=True, index=True)
     campaign_id = Column(Integer, ForeignKey("marketing_campaigns.id"), nullable=False)
     device_id = Column(Integer, ForeignKey("devices.id"), nullable=False)
-    deployment_status = Column(String, default="pending")  # pending, deployed, failed, acknowledged
+    deployment_status = Column(String, default="pending")  # pending, deployed, failed, acknowledged, retrying
     deployed_at = Column(TIMESTAMP(timezone=True))
     last_response = Column(Text)  # JSON string of last device response
+    retry_count = Column(Integer, default=0)  # Number of retry attempts
+    last_retry_at = Column(TIMESTAMP(timezone=True))  # Last retry attempt timestamp
+    next_retry_at = Column(TIMESTAMP(timezone=True))  # Next scheduled retry timestamp
     created_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -500,6 +512,31 @@ def create_refresh_token(data: dict):
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
 
+# Device Retry Helper Functions
+def calculate_next_retry_time(retry_count: int) -> datetime:
+    """Calculate the next retry time using exponential backoff"""
+    delay_seconds = min(
+        INITIAL_RETRY_DELAY_SECONDS * (RETRY_BACKOFF_MULTIPLIER ** retry_count),
+        MAX_RETRY_DELAY_SECONDS
+    )
+    return datetime.now(timezone.utc) + timedelta(seconds=delay_seconds)
+
+def should_retry_deployment(retry_count: int, deployment_status: str) -> bool:
+    """Determine if a deployment should be retried"""
+    if retry_count >= MAX_RETRY_ATTEMPTS:
+        return False
+
+    # Only retry pending or failed deployments
+    return deployment_status in ["pending", "failed", "retrying"]
+
+def is_device_recently_online(last_seen: Optional[datetime]) -> bool:
+    """Check if device was recently online (within timeout period)"""
+    if not last_seen:
+        return False
+
+    timeout_threshold = datetime.now(timezone.utc) - timedelta(seconds=DEVICE_OFFLINE_TIMEOUT_SECONDS)
+    return last_seen > timeout_threshold
+
 # MQTT Service Class
 class MQTTService:
     def __init__(self):
@@ -598,9 +635,185 @@ class MQTTService:
         try:
             status_data = json.loads(payload)
             self.logger.info(f"Device {device_id} status: {status_data}")
-            # Here you could update device status in database if needed
+
+            # Handle device status update asynchronously
+            import threading
+            def run_async_handler():
+                import asyncio
+                try:
+                    loop = asyncio.new_event_loop()
+                    asyncio.set_event_loop(loop)
+                    loop.run_until_complete(self._handle_device_status_async(device_id, status_data))
+                except Exception as e:
+                    self.logger.error(f"Error in async device status handler: {e}")
+                finally:
+                    loop.close()
+
+            thread = threading.Thread(target=run_async_handler)
+            thread.daemon = True
+            thread.start()
+
         except json.JSONDecodeError:
             self.logger.error(f"Invalid JSON in device status message: {payload}")
+
+    async def _handle_device_status_async(self, device_id: str, status_data: dict):
+        """Async handler for device status updates with database operations"""
+        try:
+            from sqlalchemy import select, update
+
+            async with get_async_session() as db:
+                # Find the device in database
+                result = await db.execute(
+                    select(Device).where(Device.device_id == device_id)
+                )
+                device = result.scalar_one_or_none()
+
+                if not device:
+                    self.logger.warning(f"Device {device_id} not found in database")
+                    return
+
+                # Extract status from the status data
+                device_status = status_data.get("Status", "unknown").lower()
+                current_time = datetime.now(timezone.utc)
+
+                # Check if device was previously offline and is now online
+                was_offline = device.status in ["offline", "unknown"] or not is_device_recently_online(device.last_seen)
+                is_now_online = device_status == "online"
+
+                # Update device status in database
+                await db.execute(
+                    update(Device)
+                    .where(Device.id == device.id)
+                    .values(
+                        status=device_status,
+                        last_seen=current_time,
+                        updated_at=current_time
+                    )
+                )
+
+                # If device just came back online, trigger retry logic
+                if was_offline and is_now_online:
+                    self.logger.info(f"Device {device_id} reconnected - checking for pending deployments")
+                    await self._retry_pending_deployments(device.id, db)
+
+                await db.commit()
+                self.logger.info(f"Updated device {device_id} status to {device_status}")
+
+        except Exception as e:
+            self.logger.error(f"Error handling device status for {device_id}: {e}")
+
+    async def _retry_pending_deployments(self, device_id: int, db: AsyncSession):
+        """Retry pending campaign deployments for a reconnected device"""
+        try:
+            from sqlalchemy import select, and_
+
+            # Find pending/failed deployments for this device
+            result = await db.execute(
+                select(CampaignDevice, MarketingCampaign)
+                .join(MarketingCampaign, CampaignDevice.campaign_id == MarketingCampaign.id)
+                .where(
+                    and_(
+                        CampaignDevice.device_id == device_id,
+                        CampaignDevice.deployment_status.in_(["pending", "failed", "retrying"]),
+                        MarketingCampaign.status == "active"  # Only retry for active campaigns
+                    )
+                )
+            )
+
+            pending_deployments = result.fetchall()
+
+            if not pending_deployments:
+                self.logger.info(f"No pending deployments found for device {device_id}")
+                return
+
+            self.logger.info(f"Found {len(pending_deployments)} pending deployments for device {device_id}")
+
+            for campaign_device, campaign in pending_deployments:
+                # Check if we should retry this deployment
+                if not should_retry_deployment(campaign_device.retry_count, campaign_device.deployment_status):
+                    self.logger.info(f"Skipping retry for campaign {campaign.id} - max retries exceeded")
+                    continue
+
+                # Update retry tracking
+                next_retry_time = calculate_next_retry_time(campaign_device.retry_count)
+                current_time = datetime.now(timezone.utc)
+
+                # Update campaign device status
+                await db.execute(
+                    update(CampaignDevice)
+                    .where(CampaignDevice.id == campaign_device.id)
+                    .values(
+                        deployment_status="retrying",
+                        retry_count=campaign_device.retry_count + 1,
+                        last_retry_at=current_time,
+                        next_retry_at=next_retry_time,
+                        updated_at=current_time
+                    )
+                )
+
+                # Trigger the actual retry
+                await self._execute_deployment_retry(campaign_device.id, campaign.id, device_id, db)
+
+        except Exception as e:
+            self.logger.error(f"Error retrying deployments for device {device_id}: {e}")
+
+    async def _execute_deployment_retry(self, campaign_device_id: int, campaign_id: int, device_id: int, db: AsyncSession):
+        """Execute the actual deployment retry for a specific campaign device"""
+        try:
+            from sqlalchemy import select
+
+            # Get device info
+            device_result = await db.execute(
+                select(Device).where(Device.id == device_id)
+            )
+            device = device_result.scalar_one_or_none()
+
+            if not device:
+                self.logger.error(f"Device {device_id} not found for retry")
+                return
+
+            # Get campaign advertisements
+            ads_result = await db.execute(
+                select(CampaignAdvertisement, Advertisement)
+                .join(Advertisement, CampaignAdvertisement.advertisement_id == Advertisement.id)
+                .where(CampaignAdvertisement.campaign_id == campaign_id)
+            )
+
+            campaign_ads = ads_result.fetchall()
+
+            if not campaign_ads:
+                self.logger.warning(f"No advertisements found for campaign {campaign_id}")
+                return
+
+            # Convert to the format expected by send_campaign_commands_to_devices
+            advertisements = []
+            for campaign_ad, ad in campaign_ads:
+                advertisements.append(CampaignAdvertisementLink(
+                    advertisement_id=campaign_ad.advertisement_id,
+                    play_type=campaign_ad.play_type,
+                    scheduled_start=campaign_ad.scheduled_start,
+                    scheduled_end=campaign_ad.scheduled_end,
+                    priority=campaign_ad.priority
+                ))
+
+            # Retry sending commands to this specific device
+            self.logger.info(f"Retrying deployment for campaign {campaign_id} to device {device.device_id}")
+            deployment_results = await send_campaign_commands_to_devices(
+                campaign_id, [device], advertisements, db
+            )
+
+            # Check if retry was successful
+            if deployment_results and len(deployment_results) > 0:
+                device_result = deployment_results[0]
+                success = all(cmd.get("success", False) for cmd in device_result.get("commands", []))
+
+                if success:
+                    self.logger.info(f"Retry successful for campaign {campaign_id} to device {device.device_id}")
+                else:
+                    self.logger.warning(f"Retry failed for campaign {campaign_id} to device {device.device_id}")
+
+        except Exception as e:
+            self.logger.error(f"Error executing deployment retry: {e}")
 
     def _handle_device_response(self, device_id: str, payload: str):
         """Handle device command responses"""
@@ -769,6 +982,79 @@ async def get_db():
             yield session
         finally:
             await session.close()
+
+def get_async_session():
+    """Get an async session context manager for direct use"""
+    return async_session()
+
+# Background task for scheduled retries
+async def scheduled_retry_task():
+    """Background task to handle scheduled retries"""
+    import asyncio
+    from sqlalchemy import select, and_
+
+    logger = logging.getLogger(__name__)
+    logger.info("Starting scheduled retry task")
+
+    while True:
+        try:
+            async with get_async_session() as db:
+                current_time = datetime.now(timezone.utc)
+
+                # Find deployments that are due for retry
+                result = await db.execute(
+                    select(CampaignDevice, Device, MarketingCampaign)
+                    .join(Device, CampaignDevice.device_id == Device.id)
+                    .join(MarketingCampaign, CampaignDevice.campaign_id == MarketingCampaign.id)
+                    .where(
+                        and_(
+                            CampaignDevice.deployment_status == "retrying",
+                            CampaignDevice.next_retry_at <= current_time,
+                            MarketingCampaign.status == "active",
+                            Device.status == "online"  # Only retry if device is online
+                        )
+                    )
+                )
+
+                retry_deployments = result.fetchall()
+
+                if retry_deployments:
+                    logger.info(f"Processing {len(retry_deployments)} scheduled retries")
+
+                    for campaign_device, device, campaign in retry_deployments:
+                        try:
+                            # Check if we should still retry
+                            if not should_retry_deployment(campaign_device.retry_count, campaign_device.deployment_status):
+                                # Mark as failed if max retries exceeded
+                                await db.execute(
+                                    update(CampaignDevice)
+                                    .where(CampaignDevice.id == campaign_device.id)
+                                    .values(
+                                        deployment_status="failed",
+                                        updated_at=current_time
+                                    )
+                                )
+                                logger.info(f"Max retries exceeded for campaign {campaign.id} device {device.device_id}")
+                                continue
+
+                            # Execute retry using the MQTT service
+                            await mqtt_service._execute_deployment_retry(
+                                campaign_device.id, campaign.id, device.id, db
+                            )
+
+                        except Exception as e:
+                            logger.error(f"Error in scheduled retry for campaign {campaign.id} device {device.device_id}: {e}")
+
+                await db.commit()
+
+        except Exception as e:
+            logger.error(f"Error in scheduled retry task: {e}")
+
+        # Wait 30 seconds before next check
+        await asyncio.sleep(30)
+
+# Global background task reference
+retry_task = None
 
 async def get_user_by_email(db: AsyncSession, email: str):
     from sqlalchemy import select
@@ -1353,8 +1639,23 @@ async def startup_event():
             print("   - Try using a different MQTT broker (e.g., test.mosquitto.org)")
             print("   - MQTT functionality will be disabled until connection is restored")
 
+    # Start background retry task
+    global retry_task
+    retry_task = asyncio.create_task(scheduled_retry_task())
+    print("✅ Started background retry task for device reconnections")
+
 @app.on_event("shutdown")
 async def shutdown_event():
+    # Cancel background retry task
+    global retry_task
+    if retry_task:
+        retry_task.cancel()
+        try:
+            await retry_task
+        except asyncio.CancelledError:
+            pass
+        print("Background retry task cancelled")
+
     # Disconnect MQTT service
     await mqtt_service.disconnect()
     print("MQTT service disconnected")
