@@ -27,7 +27,7 @@ import {
   Play,
   Pause
 } from 'lucide-react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import axios from 'axios'
@@ -88,10 +88,9 @@ interface CampaignDetailModalProps {
   campaign: Campaign
   open: boolean
   onClose: () => void
-  onCampaignUpdated: () => void
 }
 
-const CampaignDetailModal = ({ campaign, open, onClose, onCampaignUpdated }: CampaignDetailModalProps) => {
+const CampaignDetailModal = ({ campaign, open, onClose }: CampaignDetailModalProps) => {
   const [campaignDetail, setCampaignDetail] = useState<CampaignDetail | null>(null)
   const [deviceResponses, setDeviceResponses] = useState<DeviceResponse[]>([])
   const [loading, setLoading] = useState(false)

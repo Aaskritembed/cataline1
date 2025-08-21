@@ -9,9 +9,7 @@ import {
   Trash2,
   Eye,
   Calendar,
-  Users,
   Target,
-  Activity,
   BarChart3,
   Clock
 } from 'lucide-react'
@@ -347,7 +345,6 @@ const MarketingCampaigns = () => {
           campaign={selectedCampaign}
           open={!!selectedCampaign}
           onClose={() => setSelectedCampaign(null)}
-          onCampaignUpdated={fetchCampaigns}
         />
       )}
     </Layout>
