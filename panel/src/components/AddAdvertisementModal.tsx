@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Upload, X, FileVideo, Calendar, Clock, ExternalLink } from 'lucide-react'
+import { Upload, X, FileVideo, ExternalLink } from 'lucide-react'
 import axios from 'axios'
 
 interface AddAdvertisementModalProps {

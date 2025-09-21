@@ -12,7 +12,6 @@ import {
   MapPin,
   Calendar,
   Hash,
-  Activity,
   Bell
 } from 'lucide-react'
 import {
