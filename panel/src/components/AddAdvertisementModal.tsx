@@ -31,9 +31,6 @@ interface FormData {
   title: string
   description: string
   category: string
-  scheduledStart: string
-  scheduledEnd: string
-  priority: string
   tags: string
   videoFile: File | null
 }
@@ -48,9 +45,6 @@ const AddAdvertisementModal = ({ children, onUploadSuccess }: AddAdvertisementMo
     title: '',
     description: '',
     category: '',
-    scheduledStart: '',
-    scheduledEnd: '',
-    priority: 'medium',
     tags: '',
     videoFile: null
   })
@@ -258,15 +252,7 @@ const AddAdvertisementModal = ({ children, onUploadSuccess }: AddAdvertisementMo
       uploadFormData.append('title', formData.title)
       uploadFormData.append('description', formData.description || '')
       uploadFormData.append('category', formData.category || '')
-      uploadFormData.append('priority', formData.priority)
       uploadFormData.append('tags', formData.tags || '')
-
-      if (formData.scheduledStart) {
-        uploadFormData.append('scheduled_start', formData.scheduledStart)
-      }
-      if (formData.scheduledEnd) {
-        uploadFormData.append('scheduled_end', formData.scheduledEnd)
-      }
 
       const response = await axios.post(`${import.meta.env.VITE_API_BASE_URL}/advertisements/upload`, uploadFormData, {
         headers: {
@@ -286,9 +272,6 @@ const AddAdvertisementModal = ({ children, onUploadSuccess }: AddAdvertisementMo
         title: '',
         description: '',
         category: '',
-        scheduledStart: '',
-        scheduledEnd: '',
-        priority: 'medium',
         tags: '',
         videoFile: null
       })
@@ -451,70 +434,25 @@ const AddAdvertisementModal = ({ children, onUploadSuccess }: AddAdvertisementMo
             </div>
           </div>
 
-          {/* Category and Priority */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="category">Category</Label>
-              <Select value={formData.category} onValueChange={(value) => handleInputChange('category', value)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select category" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="retail">Retail</SelectItem>
-                  <SelectItem value="food">Food & Beverage</SelectItem>
-                  <SelectItem value="automotive">Automotive</SelectItem>
-                  <SelectItem value="technology">Technology</SelectItem>
-                  <SelectItem value="healthcare">Healthcare</SelectItem>
-                  <SelectItem value="entertainment">Entertainment</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="priority">Priority</Label>
-              <Select value={formData.priority} onValueChange={(value) => handleInputChange('priority', value)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select priority" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="low">Low</SelectItem>
-                  <SelectItem value="medium">Medium</SelectItem>
-                  <SelectItem value="high">High</SelectItem>
-                  <SelectItem value="urgent">Urgent</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+          {/* Category */}
+          <div className="space-y-2">
+            <Label htmlFor="category">Category</Label>
+            <Select value={formData.category} onValueChange={(value) => handleInputChange('category', value)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select category" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="retail">Retail</SelectItem>
+                <SelectItem value="food">Food & Beverage</SelectItem>
+                <SelectItem value="automotive">Automotive</SelectItem>
+                <SelectItem value="technology">Technology</SelectItem>
+                <SelectItem value="healthcare">Healthcare</SelectItem>
+                <SelectItem value="entertainment">Entertainment</SelectItem>
+                <SelectItem value="other">Other</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
-          {/* Schedule */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="start-date">
-                <Calendar className="w-4 h-4 inline mr-1" />
-                Start Date
-              </Label>
-              <Input
-                id="start-date"
-                type="datetime-local"
-                value={formData.scheduledStart}
-                onChange={(e) => handleInputChange('scheduledStart', e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="end-date">
-                <Clock className="w-4 h-4 inline mr-1" />
-                End Date
-              </Label>
-              <Input
-                id="end-date"
-                type="datetime-local"
-                value={formData.scheduledEnd}
-                onChange={(e) => handleInputChange('scheduledEnd', e.target.value)}
-              />
-            </div>
-          </div>
 
           {/* Tags */}
           <div className="space-y-2">

@@ -24,15 +24,12 @@ interface Advertisement {
   title: string
   description?: string
   category?: string
-  priority: string
   tags?: string
   google_drive_file_id: string
   public_share_link: string
   file_size?: number
   duration?: string
   resolution: string
-  scheduled_start?: string
-  scheduled_end?: string
   status: string
   created_at: string
   updated_at: string
@@ -45,15 +42,12 @@ const mockAdvertisements: Advertisement[] = [
     title: "Summer Sale Campaign",
     description: "Promotional video for summer collection",
     category: "retail",
-    priority: "high",
     tags: "summer,sale,promotion",
     google_drive_file_id: "mock-file-id-1",
     public_share_link: "https://drive.google.com/uc?export=download&id=mock-file-id-1",
     file_size: 2147483648, // 2.1 GB in bytes
     duration: "00:30",
     resolution: "8K",
-    scheduled_start: "2024-01-20T00:00:00Z",
-    scheduled_end: "2024-02-20T23:59:59Z",
     status: "active",
     created_at: "2024-01-15T10:00:00Z",
     updated_at: "2024-01-15T10:00:00Z"
@@ -63,16 +57,13 @@ const mockAdvertisements: Advertisement[] = [
     title: "New Product Launch",
     description: "Introduction video for latest product line",
     category: "technology",
-    priority: "medium",
     tags: "product,launch,new",
     google_drive_file_id: "mock-file-id-2",
     public_share_link: "https://drive.google.com/uc?export=download&id=mock-file-id-2",
     file_size: 5153960755, // 4.8 GB in bytes
     duration: "01:15",
     resolution: "8K",
-    scheduled_start: "2024-02-01T00:00:00Z",
-    scheduled_end: "2024-03-01T23:59:59Z",
-    status: "scheduled",
+    status: "active",
     created_at: "2024-01-10T10:00:00Z",
     updated_at: "2024-01-10T10:00:00Z"
   },
@@ -81,16 +72,13 @@ const mockAdvertisements: Advertisement[] = [
     title: "Brand Awareness",
     description: "Corporate branding advertisement",
     category: "other",
-    priority: "low",
     tags: "brand,awareness,corporate",
     google_drive_file_id: "mock-file-id-3",
     public_share_link: "https://drive.google.com/uc?export=download&id=mock-file-id-3",
     file_size: 3435973837, // 3.2 GB in bytes
     duration: "00:45",
     resolution: "8K",
-    scheduled_start: "2024-01-10T00:00:00Z",
-    scheduled_end: "2024-12-31T23:59:59Z",
-    status: "paused",
+    status: "active",
     created_at: "2024-01-05T10:00:00Z",
     updated_at: "2024-01-05T10:00:00Z"
   }
@@ -145,10 +133,8 @@ const Advertisements = () => {
     switch (status) {
       case 'active':
         return 'bg-green-500/10 text-green-500 border-green-500/20'
-      case 'scheduled':
-        return 'bg-blue-500/10 text-blue-500 border-blue-500/20'
-      case 'paused':
-        return 'bg-orange-500/10 text-orange-500 border-orange-500/20'
+      case 'inactive':
+        return 'bg-gray-500/10 text-gray-500 border-gray-500/20'
       default:
         return 'bg-gray-500/10 text-gray-500 border-gray-500/20'
     }
@@ -205,9 +191,9 @@ const Advertisements = () => {
               <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-muted-foreground">Scheduled</p>
+                    <p className="text-sm font-medium text-muted-foreground">Categories</p>
                     <p className="text-2xl font-bold text-blue-500">
-                      {advertisements.filter(ad => ad.status === 'scheduled').length}
+                      {[...new Set(advertisements.map(ad => ad.category).filter(Boolean))].length}
                     </p>
                   </div>
                   <div className="w-12 h-12 bg-blue-500/10 rounded-lg flex items-center justify-center">
@@ -286,10 +272,6 @@ const Advertisements = () => {
                       <div className="flex items-center">
                         <Calendar className="w-3 h-3 mr-1" />
                         Created: {formatDate(ad.created_at)}
-                      </div>
-                      <div className="flex items-center">
-                        <Clock className="w-3 h-3 mr-1" />
-                        Schedule: {formatDate(ad.scheduled_start)} - {formatDate(ad.scheduled_end)}
                       </div>
                       <div className="flex items-center">
                         <Database className="w-3 h-3 mr-1" />

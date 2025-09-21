@@ -12,7 +12,8 @@ import {
   MapPin,
   Calendar,
   Hash,
-  Activity
+  Activity,
+  Bell
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -138,6 +139,13 @@ const Devices = () => {
     })
   }
 
+  // Dashboard-style stats
+  const totalDevices = devices.length
+  const onlineCount = totalDevices ? Math.floor(totalDevices * 0.8) : 0
+  const uptimePercent = totalDevices ? Math.round((onlineCount / totalDevices) * 100) : 0
+  const alertsCount = 0
+  const securityScore = uptimePercent // simple proxy for now
+
   return (
     <Layout
       title="Device Management"
@@ -193,71 +201,69 @@ const Devices = () => {
               </div>
             ) : (
               <div className="space-y-6">
-                {/* Stats Summary */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                      <CardTitle className="text-sm font-medium">Total Devices</CardTitle>
-                      <Cpu className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                      {devicesLoading ? (
-                        <div className="space-y-2">
-                          <div className="h-8 bg-muted rounded w-16 animate-pulse"></div>
-                          <div className="h-3 bg-muted rounded w-20 animate-pulse"></div>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="text-2xl font-bold">{devices.length}</div>
-                          <p className="text-xs text-muted-foreground">
-                            {filteredDevices.length !== devices.length && `${filteredDevices.length} shown`}
-                          </p>
-                        </>
-                      )}
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                      <CardTitle className="text-sm font-medium">Online Devices</CardTitle>
-                      <Wifi className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                      {devicesLoading ? (
-                        <div className="space-y-2">
-                          <div className="h-8 bg-muted rounded w-16 animate-pulse"></div>
-                          <div className="h-3 bg-muted rounded w-20 animate-pulse"></div>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="text-2xl font-bold">{Math.floor(devices.length * 0.8)}</div>
-                          <p className="text-xs text-muted-foreground">
-                            {Math.round((Math.floor(devices.length * 0.8) / devices.length) * 100) || 0}% uptime
-                          </p>
-                        </>
-                      )}
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                      <CardTitle className="text-sm font-medium">Recent Activity</CardTitle>
-                      <Activity className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                      {devicesLoading ? (
-                        <div className="space-y-2">
-                          <div className="h-8 bg-muted rounded w-16 animate-pulse"></div>
-                          <div className="h-3 bg-muted rounded w-20 animate-pulse"></div>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="text-2xl font-bold">{devices.length > 0 ? Math.floor(Math.random() * 50) + 10 : 0}</div>
-                          <p className="text-xs text-muted-foreground">
-                            Events in last 24h
-                          </p>
-                        </>
-                      )}
-                    </CardContent>
-                  </Card>
+                {/* Dashboard-style Stats Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+                  <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-muted-foreground">Total Devices</p>
+                        <p className="text-2xl font-bold text-card-foreground">
+                          {devicesLoading ? <span className="inline-block h-7 w-12 bg-muted rounded animate-pulse"></span> : totalDevices}
+                        </p>
+                        {filteredDevices.length !== devices.length && !devicesLoading && (
+                          <p className="text-xs text-muted-foreground">{filteredDevices.length} shown</p>
+                        )}
+                      </div>
+                      <div className="w-12 h-12 bg-blue-500/10 rounded-lg flex items-center justify-center">
+                        <Cpu className="w-6 h-6 text-blue-500" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-muted-foreground">Online</p>
+                        <p className="text-2xl font-bold text-green-500">
+                          {devicesLoading ? <span className="inline-block h-7 w-12 bg-muted rounded animate-pulse"></span> : onlineCount}
+                        </p>
+                        {!devicesLoading && (
+                          <p className="text-xs text-muted-foreground">{uptimePercent}% uptime</p>
+                        )}
+                      </div>
+                      <div className="w-12 h-12 bg-green-500/10 rounded-lg flex items-center justify-center">
+                        <Wifi className="w-6 h-6 text-green-500" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-muted-foreground">Alerts</p>
+                        <p className="text-2xl font-bold text-orange-500">
+                          {devicesLoading ? <span className="inline-block h-7 w-12 bg-muted rounded animate-pulse"></span> : alertsCount}
+                        </p>
+                      </div>
+                      <div className="w-12 h-12 bg-orange-500/10 rounded-lg flex items-center justify-center">
+                        <Bell className="w-6 h-6 text-orange-500" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-card rounded-xl shadow-sm p-6 border border-border">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-muted-foreground">Security Score</p>
+                        <p className="text-2xl font-bold text-primary">
+                          {devicesLoading ? <span className="inline-block h-7 w-16 bg-muted rounded animate-pulse"></span> : `${securityScore}%`}
+                        </p>
+                      </div>
+                      <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center">
+                        <Shield className="w-6 h-6 text-primary" />
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Devices Grid */}

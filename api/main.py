@@ -127,16 +127,13 @@ class Advertisement(Base):
     title = Column(String, nullable=False)
     description = Column(Text)
     category = Column(String)
-    priority = Column(String, default="medium")
     tags = Column(Text)  # JSON string of tags
     google_drive_file_id = Column(String, nullable=False)
     public_share_link = Column(String, nullable=False)
     file_size = Column(Integer)  # in bytes
     duration = Column(String)  # video duration
     resolution = Column(String, default="8K")
-    scheduled_start = Column(TIMESTAMP(timezone=True))
-    scheduled_end = Column(TIMESTAMP(timezone=True))
-    status = Column(String, default="active")  # active, scheduled, paused
+    status = Column(String, default="active")  # active, inactive
     created_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = Column(TIMESTAMP(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
@@ -278,25 +275,19 @@ class AdvertisementCreate(BaseModel):
     title: str
     description: Optional[str] = None
     category: Optional[str] = None
-    priority: str = "medium"
     tags: Optional[str] = None
-    scheduled_start: Optional[datetime] = None
-    scheduled_end: Optional[datetime] = None
 
 class AdvertisementResponse(BaseModel):
     id: int
     title: str
     description: Optional[str]
     category: Optional[str]
-    priority: str
     tags: Optional[str]
     google_drive_file_id: str
     public_share_link: str
     file_size: Optional[int]
     duration: Optional[str]
     resolution: str
-    scheduled_start: Optional[datetime]
-    scheduled_end: Optional[datetime]
     status: str
     created_at: datetime
     updated_at: datetime
@@ -1897,10 +1888,7 @@ async def upload_advertisement(
     title: str = Form(...),
     description: str = Form(None),
     category: str = Form(None),
-    priority: str = Form("medium"),
     tags: str = Form(None),
-    scheduled_start: str = Form(None),
-    scheduled_end: str = Form(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -1929,34 +1917,17 @@ async def upload_advertisement(
         # Upload to Google Drive
         drive_result = await upload_to_google_drive(file_content, file.filename, access_token)
 
-        # Parse datetime strings if provided
-        scheduled_start_dt = None
-        scheduled_end_dt = None
-        if scheduled_start:
-            try:
-                scheduled_start_dt = datetime.fromisoformat(scheduled_start.replace('Z', '+00:00'))
-            except ValueError:
-                pass
-        if scheduled_end:
-            try:
-                scheduled_end_dt = datetime.fromisoformat(scheduled_end.replace('Z', '+00:00'))
-            except ValueError:
-                pass
-
         # Create advertisement record
         advertisement = Advertisement(
             user_id=current_user.id,
             title=title,
             description=description,
             category=category,
-            priority=priority,
             tags=tags,
             google_drive_file_id=drive_result['file_id'],
             public_share_link=drive_result['public_link'],
             file_size=len(file_content),
-            scheduled_start=scheduled_start_dt,
-            scheduled_end=scheduled_end_dt,
-            status="active" if not scheduled_start_dt else "scheduled"
+            status="active"
         )
 
         db.add(advertisement)
@@ -1970,15 +1941,12 @@ async def upload_advertisement(
                 title=advertisement.title,
                 description=advertisement.description,
                 category=advertisement.category,
-                priority=advertisement.priority,
                 tags=advertisement.tags,
                 google_drive_file_id=advertisement.google_drive_file_id,
                 public_share_link=advertisement.public_share_link,
                 file_size=advertisement.file_size,
                 duration=advertisement.duration,
                 resolution=advertisement.resolution,
-                scheduled_start=advertisement.scheduled_start,
-                scheduled_end=advertisement.scheduled_end,
                 status=advertisement.status,
                 created_at=advertisement.created_at,
                 updated_at=advertisement.updated_at
@@ -2013,15 +1981,12 @@ async def get_advertisements(
             title=ad.title,
             description=ad.description,
             category=ad.category,
-            priority=ad.priority,
             tags=ad.tags,
             google_drive_file_id=ad.google_drive_file_id,
             public_share_link=ad.public_share_link,
             file_size=ad.file_size,
             duration=ad.duration,
             resolution=ad.resolution,
-            scheduled_start=ad.scheduled_start,
-            scheduled_end=ad.scheduled_end,
             status=ad.status,
             created_at=ad.created_at,
             updated_at=ad.updated_at

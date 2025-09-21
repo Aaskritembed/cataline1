@@ -6,7 +6,7 @@ import './index.css'
 // Import route components
 import Home from './home.tsx'
 import Login from './pages/Login.tsx'
-import Dashboard from './pages/Dashboard.tsx'
+// import Dashboard from './pages/Dashboard.tsx'
 import Devices from './pages/Devices.tsx'
 import Advertisements from './pages/Advertisements.tsx'
 import MarketingCampaigns from './pages/MarketingCampaigns.tsx'
@@ -19,7 +19,7 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/dashboard" element={<Dashboard />} />
+          {/* <Route path="/dashboard" element={<Dashboard />} /> */}
           <Route path="/devices" element={<Devices />} />
           <Route path="/advertisements" element={<Advertisements />} />
           <Route path="/campaigns" element={<MarketingCampaigns />} />

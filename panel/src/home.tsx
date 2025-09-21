@@ -10,7 +10,7 @@ const Home = () => {
     
     if (token) {
       // User is authenticated, redirect to dashboard
-      navigate('/dashboard')
+      navigate('/devices')
     } else {
       // User is not authenticated, redirect to login
       navigate('/login')

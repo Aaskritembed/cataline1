@@ -49,7 +49,7 @@ const Login = () => {
       localStorage.setItem('user_refresh_token', refresh_token)
 
       form.reset()
-      navigate('/dashboard')
+      navigate('/devices')
     } catch (err: any) {
       console.log('Login error:', err);
       if (err.response?.status === 400) {

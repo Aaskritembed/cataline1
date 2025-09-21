@@ -35,7 +35,6 @@ interface Advertisement {
   title: string
   description?: string
   category?: string
-  priority: string
   file_size?: number
   duration?: string
   resolution: string
@@ -61,6 +60,7 @@ const AdvertisementScheduler = ({ advertisements, onAdvertisementsChange }: Adve
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showAddDialog, setShowAddDialog] = useState(false)
+  const [validationError, setValidationError] = useState<string | null>(null)
   
   // Form state for adding advertisement
   const [selectedAdId, setSelectedAdId] = useState<string>('')
@@ -101,6 +101,17 @@ const AdvertisementScheduler = ({ advertisements, onAdvertisementsChange }: Adve
   const handleAddAdvertisement = () => {
     if (!selectedAdId) return
 
+    // Validate dates for scheduled content
+    if (playType === 'scheduled' && scheduledStart && scheduledEnd) {
+      const startDate = new Date(scheduledStart)
+      const endDate = new Date(scheduledEnd)
+      
+      if (endDate <= startDate) {
+        setValidationError('End time must be after start time')
+        return
+      }
+    }
+
     const newLink: AdvertisementLink = {
       advertisement_id: parseInt(selectedAdId),
       play_type: playType,
@@ -117,6 +128,7 @@ const AdvertisementScheduler = ({ advertisements, onAdvertisementsChange }: Adve
     setScheduledStart('')
     setScheduledEnd('')
     setPriority('1')
+    setValidationError(null)
     setShowAddDialog(false)
   }
 
@@ -254,7 +266,10 @@ const AdvertisementScheduler = ({ advertisements, onAdvertisementsChange }: Adve
                       <Input
                         type="datetime-local"
                         value={scheduledStart}
-                        onChange={(e) => setScheduledStart(e.target.value)}
+                        onChange={(e) => {
+                          setScheduledStart(e.target.value)
+                          setValidationError(null) // Clear error on change
+                        }}
                       />
                     </div>
                     <div className="space-y-2">
@@ -262,10 +277,34 @@ const AdvertisementScheduler = ({ advertisements, onAdvertisementsChange }: Adve
                       <Input
                         type="datetime-local"
                         value={scheduledEnd}
-                        onChange={(e) => setScheduledEnd(e.target.value)}
+                        min={scheduledStart || undefined} // Prevent selecting before start time
+                        onChange={(e) => {
+                          const newEndTime = e.target.value
+                          
+                          // Validate end time is after start time
+                          if (scheduledStart && newEndTime) {
+                            const startDate = new Date(scheduledStart)
+                            const endDate = new Date(newEndTime)
+                            
+                            if (endDate <= startDate) {
+                              setValidationError('End time must be after start time')
+                              return // Don't update if invalid
+                            }
+                          }
+                          
+                          setValidationError(null) // Clear error if valid
+                          setScheduledEnd(newEndTime)
+                        }}
                       />
                     </div>
                   </div>
+                  
+                  {/* Show validation error */}
+                  {validationError && (
+                    <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-md">
+                      <p className="text-red-600 dark:text-red-400 text-sm">{validationError}</p>
+                    </div>
+                  )}
                 </>
               )}
 
@@ -290,7 +329,7 @@ const AdvertisementScheduler = ({ advertisements, onAdvertisementsChange }: Adve
               </Button>
               <Button 
                 onClick={handleAddAdvertisement}
-                disabled={!selectedAdId}
+                disabled={!selectedAdId || !!validationError}
                 className="text-white"
               >
                 Add to Campaign

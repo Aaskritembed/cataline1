@@ -56,11 +56,11 @@ interface LayoutProps {
 
 // Menu items for the sidebar
 const menuItems = [
-  {
-    title: "Dashboard",
-    icon: Home,
-    url: "/dashboard",
-  },
+  // {
+  //   title: "Dashboard",
+  //   icon: Home,
+  //   url: "/dashboard",
+  // },
   {
     title: "Devices",
     icon: Cpu,
@@ -72,35 +72,35 @@ const menuItems = [
     url: "/advertisements",
   },
   {
-    title: "Marketing Campaigns",
+    title: "Campaigns",
     icon: Target,
     url: "/campaigns",
   },
-  {
-    title: "Analytics",
-    icon: BarChart3,
-    url: "/analytics",
-  },
-  {
-    title: "Users",
-    icon: Users,
-    url: "/users",
-  },
-  {
-    title: "Activity",
-    icon: Activity,
-    url: "/activity",
-  },
-  {
-    title: "Database",
-    icon: Database,
-    url: "/database",
-  },
-  {
-    title: "Settings",
-    icon: Settings,
-    url: "/settings",
-  },
+  // {
+  //   title: "Analytics",
+  //   icon: BarChart3,
+  //   url: "/analytics",
+  // },
+  // {
+  //   title: "Users",
+  //   icon: Users,
+  //   url: "/users",
+  // },
+  // {
+  //   title: "Activity",
+  //   icon: Activity,
+  //   url: "/activity",
+  // },
+  // {
+  //   title: "Database",
+  //   icon: Database,
+  //   url: "/database",
+  // },
+  // {
+  //   title: "Settings",
+  //   icon: Settings,
+  //   url: "/settings",
+  // },
 ]
 
 const Layout = ({ children, title, searchPlaceholder = "Search...", onSearch, searchValue, headerActions }: LayoutProps) => {
@@ -152,7 +152,7 @@ const Layout = ({ children, title, searchPlaceholder = "Search...", onSearch, se
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton size="lg" asChild>
-                  <a href="/dashboard">
+                  <a href="/devices">
                     <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary/80">
                       <Cpu className="size-4 text-primary-foreground" />
                     </div>

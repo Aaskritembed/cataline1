@@ -131,7 +131,20 @@ const CampaignWizard = ({ children, onCampaignCreated }: CampaignWizardProps) =>
   const validateCurrentStep = () => {
     switch (currentStep) {
       case 0:
-        return campaignData.name.trim() !== ''
+        // Validate campaign name and dates
+        if (campaignData.name.trim() === '') return false
+        
+        // If both dates are provided, end date must be after start date
+        if (campaignData.start_date && campaignData.end_date) {
+          const startDate = new Date(campaignData.start_date)
+          const endDate = new Date(campaignData.end_date)
+          if (endDate <= startDate) {
+            setError('End date must be after start date')
+            return false
+          }
+        }
+        setError(null) // Clear error if validation passes
+        return true
       case 1:
         return deviceSelection.device_ids.length > 0 || 
                Object.keys(deviceSelection.tag_filters).length > 0 || 
@@ -226,7 +239,11 @@ const CampaignWizard = ({ children, onCampaignCreated }: CampaignWizardProps) =>
                   id="start_date"
                   type="datetime-local"
                   value={campaignData.start_date}
-                  onChange={(e) => setCampaignData(prev => ({ ...prev, start_date: e.target.value }))}
+                  onChange={(e) => {
+                    setCampaignData(prev => ({ ...prev, start_date: e.target.value }))
+                    // Clear error when user changes date
+                    if (error?.includes('date')) setError(null)
+                  }}
                 />
               </div>
               <div className="space-y-2">
@@ -235,10 +252,34 @@ const CampaignWizard = ({ children, onCampaignCreated }: CampaignWizardProps) =>
                   id="end_date"
                   type="datetime-local"
                   value={campaignData.end_date}
-                  onChange={(e) => setCampaignData(prev => ({ ...prev, end_date: e.target.value }))}
+                  min={campaignData.start_date || undefined} // Prevent selecting before start date
+                  onChange={(e) => {
+                    const newEndDate = e.target.value
+                    
+                    // Validate end date is after start date
+                    if (campaignData.start_date && newEndDate) {
+                      const startDate = new Date(campaignData.start_date)
+                      const endDate = new Date(newEndDate)
+                      
+                      if (endDate <= startDate) {
+                        setError('End date must be after start date')
+                        return // Don't update if invalid
+                      }
+                    }
+                    
+                    setError(null) // Clear error if valid
+                    setCampaignData(prev => ({ ...prev, end_date: newEndDate }))
+                  }}
                 />
               </div>
             </div>
+            
+            {/* Show validation error */}
+            {error && currentStep === 0 && (
+              <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-md">
+                <p className="text-red-600 dark:text-red-400 text-sm">{error}</p>
+              </div>
+            )}
           </div>
         )
 
