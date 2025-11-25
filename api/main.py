@@ -68,7 +68,14 @@ DEBUG = os.getenv("DEBUG", "false").lower() == "true"
 if not POSTGRES_URI:
     raise ValueError("POSTGRES_URI environment variable is required")
 
-DATABASE_URL = POSTGRES_URI
+# Convert to asyncpg format and handle SSL parameters
+DATABASE_URL = POSTGRES_URI.replace("postgresql://", "postgresql+asyncpg://")
+
+# asyncpg uses 'ssl' instead of 'sslmode', convert sslmode=disable to ssl=false
+if "sslmode=disable" in DATABASE_URL:
+    DATABASE_URL = DATABASE_URL.replace("sslmode=disable", "ssl=false")
+
+print(f"Using DATABASE_URL: {DATABASE_URL}")
 engine = create_async_engine(DATABASE_URL, echo=DEBUG)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
@@ -827,7 +834,7 @@ class MQTTService:
                     from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
                     from sqlalchemy.orm import sessionmaker
 
-                    engine = create_async_engine(POSTGRES_URI)
+                    engine = create_async_engine(DATABASE_URL)
                     async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
                     async def store_in_db():
@@ -1596,17 +1603,6 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def startup_event():
-    # Create tables
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    # Create a test user if it doesn't exist
-    async with async_session() as db:
-        existing_user = await get_user_by_email(db, "admin@iotdevices.com")
-        if not existing_user:
-            await create_user(db, "admin@iotdevices.com", "iotadmin123")
-            print("Created test user: admin@iotdevices.com / iotadmin123")
-
     # Initialize MQTT connection
     print(f"Initializing MQTT connection to {MQTT_BROKER}:{MQTT_PORT}...")
 
@@ -1629,6 +1625,35 @@ async def startup_event():
             print("   - The broker might be temporarily unavailable")
             print("   - Try using a different MQTT broker (e.g., test.mosquitto.org)")
             print("   - MQTT functionality will be disabled until connection is restored")
+
+    # Sleep for 10 seconds to ensure PostgreSQL database is fully ready
+    print("⏳ Waiting 10 seconds for PostgreSQL database to be fully ready...")
+    await asyncio.sleep(10)
+    print("✅ Sleep completed, proceeding with database operations")
+
+    # Create tables with retry logic
+    max_retries = 5
+    for attempt in range(max_retries):
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            print("✅ Database tables created successfully")
+            break
+        except Exception as e:
+            if attempt < max_retries - 1:
+                print(f"⚠️ Database connection attempt {attempt + 1} failed: {e}")
+                print("⏳ Retrying in 5 seconds...")
+                await asyncio.sleep(5)
+            else:
+                print(f"❌ Failed to create database tables after {max_retries} attempts: {e}")
+                raise
+
+    # Create a test user if it doesn't exist
+    async with async_session() as db:
+        existing_user = await get_user_by_email(db, "admin@iotdevices.com")
+        if not existing_user:
+            await create_user(db, "admin@iotdevices.com", "iotadmin123")
+            print("Created test user: admin@iotdevices.com / iotadmin123")
 
     # Start background retry task
     global retry_task
@@ -1654,6 +1679,38 @@ async def shutdown_event():
 @app.get("/")
 async def read_root():
     return {"message": "IoT Device Manager API is running"}
+
+@app.get("/health")
+async def health_check():
+    """Comprehensive health check endpoint"""
+    health_status = {
+        "status": "healthy",
+        "service": "Catiline IoT Platform API",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "components": {
+            "database": "unknown",
+            "mqtt": "disconnected"
+        }
+    }
+    
+    # Check database connection
+    try:
+        async with get_async_session() as db:
+            from sqlalchemy import text
+            await db.execute(text("SELECT 1"))
+            health_status["components"]["database"] = "connected"
+    except Exception as e:
+        health_status["components"]["database"] = f"error: {str(e)}"
+        health_status["status"] = "degraded"
+    
+    # Check MQTT connection
+    if mqtt_service.is_connected():
+        health_status["components"]["mqtt"] = "connected"
+    else:
+        health_status["components"]["mqtt"] = "disconnected"
+        health_status["status"] = "degraded"
+    
+    return health_status
 
 @app.post("/auth/register", response_model=UserResponse)
 async def register(user_data: UserRegister, db: AsyncSession = Depends(get_db)):

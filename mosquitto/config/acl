@@ -1,0 +1,20 @@
+# Access Control List for Catiline MQTT Topics
+
+# Allow all users to read system topics
+topic read $SYS/#
+
+# Catiline specific topics
+# Device commands (API -> Devices)
+topic write catiline/devices/+/command
+
+# Device responses (Devices -> API)
+topic read catiline/devices/+/response
+
+# Device status updates (Devices -> API)
+topic read catiline/devices/+/status
+
+# Wildcard subscriptions for API
+user catiline_api
+topic read catiline/devices/+/response
+topic read catiline/devices/+/status
+topic write catiline/devices/+/command
